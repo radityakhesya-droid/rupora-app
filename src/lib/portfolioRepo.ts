@@ -214,6 +214,24 @@ export async function insertTradeLog(
   });
 }
 
+export async function insertTradeLogs(
+  supabase: SupabaseClient,
+  userId: string,
+  trades: TradeLogInput[]
+): Promise<void> {
+  if (trades.length === 0) return;
+  await supabase.from('trade_logs').insert(
+    trades.map((trade) => ({
+      user_id: userId,
+      ticker: trade.ticker,
+      side: trade.side,
+      price: trade.price,
+      quantity: trade.quantity,
+      realized_pl: trade.realizedPL,
+    }))
+  );
+}
+
 export async function updateCashBalance(
   supabase: SupabaseClient,
   userId: string,

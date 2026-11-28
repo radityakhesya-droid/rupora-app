@@ -32,6 +32,7 @@ import {
   fetchProfile,
   fetchWatchlist,
   insertTradeLog,
+  insertTradeLogs,
   removeWatchlistTicker,
   updateCashBalance,
   updateProfileRow,
@@ -50,7 +51,17 @@ import {
   formatCountdown,
   parseClaimResponse,
 } from '@/lib/dailyClaim';
-import { applyPriceImpact, nextTickPrice, pushHistoryPoint } from '@/utils/marketEngine';
+import {
+  BatchAllocationMode,
+  BatchCategoryFilter,
+  planBatchInvestment,
+} from '@/lib/batchInvest';
+import {
+  applyPriceImpact,
+  computeBatchPriceImpact,
+  nextTickPrice,
+  pushHistoryPoint,
+} from '@/utils/marketEngine';
 
 export interface TradeMarker {
   id: string;
@@ -61,6 +72,14 @@ export interface TradeMarker {
   time: string;
   pointRatio: number;
   realizedPL?: number;
+}
+
+export interface BatchInvestResult {
+  ok: boolean;
+  /** Jumlah aset yang berhasil dibeli. */
+  bought: number;
+  totalCost: number;
+  remaining: number;
 }
 
 interface RuporaContextValue {
@@ -87,6 +106,11 @@ interface RuporaContextValue {
   logoutDemo: () => void;
   toggleWatchlist: (ticker: string) => void;
   simulateOrder: (ticker: string, side: 'BUY' | 'SELL', quantity: number) => boolean;
+  investInAllMarket: (
+    amount: number,
+    mode: BatchAllocationMode,
+    category?: BatchCategoryFilter
+  ) => BatchInvestResult;
   simulateMarketTick: () => void;
   addCashBalance: (amount: number, reason?: string) => void;
   claimDailyReward: () => Promise<boolean>;
@@ -399,7 +423,10 @@ export function RuporaProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const interval = setInterval(tickMarket, 3500);
+    // 1 detik: cukup ringan karena hanya state lokal (assets) yang diperbarui —
+    // tidak ada request Supabase di dalam tick. Sinkronisasi DB hanya terjadi
+    // saat transaksi / klaim, bukan di dalam interval ini.
+    const interval = setInterval(tickMarket, 1000);
     return () => clearInterval(interval);
   }, [tickMarket]);
 
@@ -749,6 +776,150 @@ export function RuporaProvider({ children }: { children: React.ReactNode }) {
   };
 
   /**
+   * Investasi borongan ke seluruh aset market (atau satu kategori) sekaligus.
+   * Alokasi dihitung oleh `planBatchInvestment` — fungsi yang sama dipakai
+   * modal pratinjau, jadi angka di layar = angka yang dieksekusi.
+   */
+  const investInAllMarket = (
+    amount: number,
+    mode: BatchAllocationMode,
+    category: BatchCategoryFilter = 'all'
+  ): BatchInvestResult => {
+    const plan = planBatchInvestment({
+      assets,
+      amount,
+      mode,
+      category,
+      maxAmount: cashBalance,
+    });
+
+    if (plan.allocations.length === 0) {
+      showToast('Dana tidak cukup untuk membeli aset di market');
+      return { ok: false, bought: 0, totalCost: 0, remaining: plan.remaining };
+    }
+
+    const uid = activeUserIdRef.current;
+    const supabase = getSupabaseClient();
+    const nowTime = new Date().toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const stamp = Date.now();
+
+    const nextCash = Math.max(0, cashBalance - plan.totalCost);
+    setCashBalance(nextCash);
+    persist({ cashBalance: nextCash });
+
+    // Rata-rata harga beli dihitung ulang untuk aset yang sudah dimiliki.
+    const merged = holdings.map((h) => ({ ...h }));
+    const touched: PortfolioHolding[] = [];
+    for (const alloc of plan.allocations) {
+      const asset = assets.find((a) => a.ticker === alloc.ticker);
+      if (!asset) continue;
+
+      const existing = merged.find((h) => h.ticker === alloc.ticker);
+      if (existing) {
+        const totalQty = existing.quantity + alloc.quantity;
+        existing.avgPrice =
+          (existing.avgPrice * existing.quantity + alloc.cost) / (totalQty || 1);
+        existing.quantity = totalQty;
+        touched.push({ ...existing });
+      } else {
+        const created: PortfolioHolding = {
+          ticker: alloc.ticker,
+          name: alloc.name,
+          category:
+            asset.category === 'Saham'
+              ? 'Saham'
+              : asset.category === 'ETF'
+                ? 'ETF'
+                : 'Other assets',
+          quantity: alloc.quantity,
+          avgPrice: alloc.price,
+        };
+        merged.push(created);
+        touched.push(created);
+      }
+    }
+
+    setHoldings(merged);
+    persist({ holdings: merged });
+
+    const markers: TradeMarker[] = plan.allocations.map((alloc) => ({
+      id: `tr-${stamp}-${alloc.ticker}`,
+      ticker: alloc.ticker,
+      side: 'BUY',
+      price: alloc.price,
+      quantity: alloc.quantity,
+      time: nowTime,
+      pointRatio: 0.92,
+    }));
+    if (markers.length > 0) {
+      const nextTrades = [...markers, ...trades];
+      setTrades(nextTrades);
+      persist({ trades: nextTrades });
+    }
+
+    if (supabase && uid && !uid.startsWith('local:')) {
+      void insertTradeLogs(
+        supabase,
+        uid,
+        plan.allocations.map((alloc) => ({
+          ticker: alloc.ticker,
+          side: 'BUY' as const,
+          price: alloc.price,
+          quantity: alloc.quantity,
+          realizedPL: 0,
+        }))
+      );
+      touched.forEach((holding) => {
+        void upsertHolding(supabase, uid, holding);
+      });
+      void updateCashBalance(supabase, uid, nextCash);
+    }
+
+    // Positive price impact ringan: market langsung bereaksi naik setelah borong.
+    const impactByTicker = new Map<string, number>();
+    plan.allocations.forEach((alloc) => {
+      impactByTicker.set(alloc.ticker, alloc.cost);
+    });
+    setAssets((prev) =>
+      prev.map((item) => {
+        const notional = impactByTicker.get(item.ticker);
+        if (!notional) return item;
+        const pct = computeBatchPriceImpact(item, notional);
+        if (pct <= 0) return item;
+        const nextPrice = item.price * (1 + pct);
+        return {
+          ...item,
+          price: nextPrice,
+          history: pushHistoryPoint(item, nextPrice),
+        };
+      })
+    );
+
+    const bought = plan.allocations.length;
+    setNotifications((prev) => [
+      {
+        id: `ord-${stamp}`,
+        type: 'portfolio',
+        title: 'Investasi Semua Perusahaan Berhasil',
+        message: `${bought} aset dibeli senilai ${formatIDR(plan.totalCost)} dari modal ${formatIDR(
+          plan.requested
+        )}, saldo kas sekarang ${formatIDR(nextCash)}.`,
+        time: 'Baru saja',
+        unread: true,
+      },
+      ...prev,
+    ]);
+    showToast(
+      `Borong ${bought} aset (${formatIDR(plan.totalCost)}) berhasil • saldo kas ${formatIDR(nextCash)}`
+    );
+
+    return { ok: true, bought, totalCost: plan.totalCost, remaining: plan.remaining };
+  };
+
+  /**
    * Price impact: order beli mendorong harga naik, order jual menekannya turun.
    * Titik history ikut diperbarui supaya perubahan langsung terlihat di grafik.
    */
@@ -846,6 +1017,7 @@ export function RuporaProvider({ children }: { children: React.ReactNode }) {
       logoutDemo,
       toggleWatchlist,
       simulateOrder,
+      investInAllMarket,
       simulateMarketTick,
       addCashBalance,
       claimDailyReward,

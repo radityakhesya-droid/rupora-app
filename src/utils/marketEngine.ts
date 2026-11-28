@@ -102,6 +102,17 @@ export function computePriceImpact(asset: AssetItem, side: 'BUY' | 'SELL', quant
   return clamp(raw, 0, side === 'SELL' ? 0.12 : 0.1);
 }
 
+/**
+ * Price impact ringan untuk aksi borong banyak aset sekaligus.
+ * Setiap aset hanya menerima sebagian kecil notional order sehingga harga
+ * bergerak naik halus (maks 3%) dan tidak melompat seperti order tunggal raksasa.
+ */
+export function computeBatchPriceImpact(asset: AssetItem, notional: number): number {
+  if (notional <= 0) return 0;
+  const ratio = notional / dailyTurnover(asset);
+  return clamp(Math.pow(ratio, 0.5) * 0.35, 0, 0.03);
+}
+
 export function applyPriceImpact(
   asset: AssetItem,
   side: 'BUY' | 'SELL',

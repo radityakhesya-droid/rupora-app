@@ -11,6 +11,7 @@ import { LeaderboardView } from '@/views/LeaderboardView';
 import { MarketView } from '@/views/MarketView';
 import { formatIDR, formatPct } from '@/utils/formatters';
 import { Sparkline } from '@/components/Sparkline';
+import { LiveBadge } from '@/components/LiveBadge';
 
 export default function RuporaPage() {
   const {
@@ -75,7 +76,10 @@ export default function RuporaPage() {
               <section className="rounded-[22px] border border-[#E8EDF3] bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h1 className="font-display text-2xl font-bold">My Portfolio</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="font-display text-2xl font-bold">My Portfolio</h1>
+                      <LiveBadge />
+                    </div>
                     <p className="text-xs text-[#8B95A5]">
                       Kas Investasi: <strong className="text-[#17212B] dark:text-white">{formatIDR(cashBalance)}</strong>
                     </p>

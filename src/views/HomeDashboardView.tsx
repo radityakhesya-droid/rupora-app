@@ -4,6 +4,7 @@ import React from 'react';
 import { Bookmark, RefreshCw } from 'lucide-react';
 import { useRupora } from '@/context/RuporaContext';
 import { Sparkline } from '@/components/Sparkline';
+import { LiveBadge } from '@/components/LiveBadge';
 import { formatIDR, formatNumberID, formatPct } from '@/utils/formatters';
 
 export function HomeDashboardView() {
@@ -96,6 +97,14 @@ export function HomeDashboardView() {
         >
           <RefreshCw className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Indikator harga & nilai portofolio live per 1 detik */}
+      <div className="flex w-full min-w-0 items-center justify-between gap-2">
+        <LiveBadge />
+        <span className="truncate text-[10px] text-[#8B95A5]">
+          Nilai portofolio mengikuti harga pasar real-time
+        </span>
       </div>
 
       {/* Kartu Biru Total Nilai Portofolio (2x2 di mobile, flex-wrap di desktop) */}
