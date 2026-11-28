@@ -6,8 +6,8 @@ import { getSupabaseClient } from '@/lib/supabase';
 
 export function LoginView() {
   const { loginDemo, setActivePage } = useRupora();
-  const [email, setEmail] = useState('jisamsoe178@gmail.com');
-  const [password, setPassword] = useState('Kopijahe');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -16,19 +16,21 @@ export function LoginView() {
     setErrorMsg(null);
     const supabase = getSupabaseClient();
     if (!supabase) {
-      setErrorMsg('Konfigurasi Supabase di .env.local belum terbaca. Pastikan file sudah di-save dan server di-restart.');
+      setErrorMsg(
+        'Konfigurasi Supabase di .env.local belum terbaca. Pastikan file sudah di-save dan server di-restart.'
+      );
       return;
     }
 
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      // Sesi yang berhasil masuk diproses oleh onAuthStateChange di context,
+      // yang memuat profil & data milik user.id tersebut saja.
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         setErrorMsg(`Supabase Auth: ${error.message}`);
         return;
       }
-      const displayName = data.user?.user_metadata?.full_name || email.split('@')[0];
-      loginDemo(data.user?.email || email, displayName);
     } catch (err) {
       setErrorMsg(`Koneksi gagal: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -57,6 +59,7 @@ export function LoginView() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#E8EDF3] px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
@@ -67,6 +70,7 @@ export function LoginView() {
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#E8EDF3] px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
@@ -83,7 +87,7 @@ export function LoginView() {
 
         <button
           type="button"
-          onClick={() => loginDemo(email, 'Dizyy')}
+          onClick={() => loginDemo(email || 'demo@rupora.local', 'Demo Trader')}
           className="mt-2.5 w-full rounded-xl border border-[#E8EDF3] py-2 text-xs font-semibold text-[#8B95A5] hover:bg-[#F3F5F9] dark:border-slate-700 dark:hover:bg-slate-800"
         >
           Masuk Cepat (Mode Lokal)
@@ -105,10 +109,10 @@ export function LoginView() {
 }
 
 export function SignUpView() {
-  const { signupDemo, setActivePage } = useRupora();
-  const [name, setName] = useState('Dizyy');
-  const [email, setEmail] = useState('jisamsoe178@gmail.com');
-  const [password, setPassword] = useState('Kopijahe');
+  const { setActivePage, showToast } = useRupora();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -119,7 +123,9 @@ export function SignUpView() {
     const supabase = getSupabaseClient();
 
     if (!supabase) {
-      setErrorMsg('Konfigurasi Supabase di .env.local belum terbaca. Restart server terlebih dahulu.');
+      setErrorMsg(
+        'Konfigurasi Supabase di .env.local belum terbaca. Restart server terlebih dahulu.'
+      );
       return;
     }
 
@@ -128,19 +134,28 @@ export function SignUpView() {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        options: {
-          data: { full_name: cleanName },
-        },
+        options: { data: { full_name: cleanName } },
       });
       if (error) {
         setErrorMsg(`Supabase Auth: ${error.message}`);
         return;
       }
       if (!data.user) {
-        setErrorMsg('Pendaftaran tidak mengembalikan user. Cek pengaturan Authentication -> Email di Supabase.');
+        setErrorMsg(
+          'Pendaftaran tidak mengembalikan user. Cek pengaturan Authentication -> Email di Supabase.'
+        );
         return;
       }
-      signupDemo(cleanName, email);
+
+      // Bila konfirmasi email aktif, sesi belum terbentuk — jangan paksa login.
+      if (!data.session) {
+        showToast('Akun dibuat. Cek email untuk konfirmasi sebelum masuk.');
+        setActivePage('login');
+        return;
+      }
+
+      // Sesi aktif → onAuthStateChange memuat profil user baru ini saja.
+      showToast('Akun RUPORA berhasil terdaftar');
     } catch (err) {
       setErrorMsg(`Koneksi gagal: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -154,7 +169,7 @@ export function SignUpView() {
         <p className="text-[11px] font-bold tracking-wider text-[#356DFF] uppercase">RUPORA</p>
         <h1 className="mt-1 font-display text-2xl font-bold">Daftar Akun Baru</h1>
         <p className="mt-1 text-xs text-[#8B95A5]">
-          Pendaftar pertama di database otomatis menjadi Admin (Overlord).
+          Setiap akun baru mendapat saldo awal Rp 5.000.000 dan portofolio kosong miliknya sendiri.
         </p>
 
         {errorMsg && (
@@ -169,6 +184,7 @@ export function SignUpView() {
             <input
               type="text"
               required
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#E8EDF3] px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
@@ -179,6 +195,7 @@ export function SignUpView() {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#E8EDF3] px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"
@@ -190,6 +207,7 @@ export function SignUpView() {
               type="password"
               required
               minLength={6}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 w-full rounded-xl border border-[#E8EDF3] px-3.5 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-800"

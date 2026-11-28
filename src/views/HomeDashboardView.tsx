@@ -40,6 +40,12 @@ export function HomeDashboardView() {
   const totalGain = Math.max(0, netPL);
   const totalLoss = Math.abs(Math.min(0, netPL));
 
+  // Sapaan mengikuti jam lokal; dihitung saat render agar tidak memicu hydration mismatch
+  // (server merender satu jam, klien bisa di jam lain).
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam';
+
   const todayMarketTickers = ['IHSG', 'LQ45', 'GOLD', 'IDX30', 'USDIDR', 'BTC'];
   const todayMarketAssets = todayMarketTickers
     .map((t) => assets.find((a) => a.ticker === t))
@@ -76,7 +82,7 @@ export function HomeDashboardView() {
           </div>
           <div className="min-w-0">
             <h1 className="truncate font-display text-base sm:text-lg font-bold text-[#17212B] dark:text-white">
-              Selamat malam, {user?.name || 'Investor'}
+              {greeting}, {user?.name || 'Investor'}
             </h1>
             <p className="truncate text-[11px] text-[#8B95A5]">{todayLabel}</p>
           </div>

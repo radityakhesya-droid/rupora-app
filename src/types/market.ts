@@ -6,7 +6,8 @@ export type PageRoute =
   | 'home'
   | 'market'
   | 'stock-detail'
-  | 'portfolio' | 'leaderboard'
+  | 'portfolio'
+  | 'leaderboard'
   | 'watchlist'
   | 'notifications'
   | 'settings';
@@ -48,9 +49,27 @@ export interface NotificationItem {
 }
 
 export interface UserProfile {
+  id: string;
   name: string;
   email: string;
   accountType: string;
   avatarInitials: string;
+  isAdmin: boolean;
+  rankName: string;
+  rankLevel: number;
+  cashBalance: number;
 }
 
+export interface DailyClaimState {
+  /** Berapa kali bonus harian sudah diklaim. */
+  count: number;
+  /** ISO timestamp klaim terakhir (sumber kebenaran: kolom profiles.last_daily_claim_at). */
+  lastClaimAt: string | null;
+  /** Epoch ms kapan klaim berikutnya boleh dilakukan (null = bisa klaim sekarang). */
+  nextClaimAt: number | null;
+  /** Sisa waktu cooldown dalam ms; 0 berarti siap diklaim. */
+  remainingMs: number;
+  /** true hanya jika cooldown lewat dan kuota 7 hari belum habis. */
+  available: boolean;
+  totalDays: number;
+}

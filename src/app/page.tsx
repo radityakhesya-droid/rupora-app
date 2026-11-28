@@ -8,9 +8,9 @@ import { LoginView, SignUpView } from '@/views/AuthViews';
 import { HomeDashboardView } from '@/views/HomeDashboardView';
 import { StockDetailView } from '@/views/StockDetailView';
 import { LeaderboardView } from '@/views/LeaderboardView';
+import { MarketView } from '@/views/MarketView';
 import { formatIDR, formatPct } from '@/utils/formatters';
 import { Sparkline } from '@/components/Sparkline';
-import { AssetCategory } from '@/types/market';
 
 export default function RuporaPage() {
   const {
@@ -37,21 +37,12 @@ export default function RuporaPage() {
     toastMessage,
   } = useRupora();
 
-  const [search, setSearch] = useState('');
-  const [cat, setCat] = useState<AssetCategory>('Saham');
   const [pname, setPname] = useState(user.name);
   const [pemail, setPemail] = useState(user.email);
 
   if (!isAuthenticated) {
     return <>{activePage === 'signup' ? <SignUpView /> : <LoginView />}</>;
   }
-
-  const filtered = assets.filter((a) =>
-    !search.trim()
-      ? a.category === cat
-      : a.ticker.toLowerCase().includes(search.toLowerCase()) ||
-        a.name.toLowerCase().includes(search.toLowerCase())
-  );
 
   const sellTrades = trades.filter((t) => t.side === 'SELL');
   const totalRealizedPL = sellTrades.reduce((acc, tr) => {
@@ -73,61 +64,7 @@ export default function RuporaPage() {
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
           {activePage === 'home' && <HomeDashboardView />}
 
-          {activePage === 'market' && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h1 className="font-display text-2xl font-bold">Market</h1>
-                <span className="rounded-full bg-[#EAF1FF] px-3 py-1 text-xs font-semibold text-[#356DFF]">
-                  Investasi Market
-                </span>
-              </div>
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari saham, perusahaan, atau kode..."
-                className="w-full rounded-2xl border border-[#E8EDF3] bg-white px-4 py-2.5 text-sm dark:border-slate-800 dark:bg-slate-900"
-              />
-              <div className="flex gap-2 overflow-x-auto no-scrollbar">
-                {(['Saham', 'Indeks', 'ETF', 'Komoditas', 'Kripto'] as AssetCategory[]).map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setCat(c)}
-                    className={`${
-                      cat === c ? 'bg-[#356DFF] text-white' : 'bg-white text-[#8B95A5]'
-                    } rounded-2xl px-4 py-2 text-xs font-semibold`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {filtered.map((item, idx) => {
-                  const pct = ((item.price - item.prevClose) / item.prevClose) * 100;
-                  return (
-                    <div
-                      key={`${item.ticker}-${idx}`}
-                      onClick={() => openStockDetail(item.ticker)}
-                      className="cursor-pointer rounded-[22px] border border-[#E8EDF3] bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-                    >
-                      <div className="flex justify-between">
-                        <div>
-                          <p className="text-sm font-bold">{item.ticker}</p>
-                          <p className="text-xs text-[#8B95A5]">{item.name}</p>
-                        </div>
-                        <Sparkline data={item.history['1D']} positive={pct >= 0} />
-                      </div>
-                      <div className="mt-3 flex justify-between text-xs tabular-nums">
-                        <span className="font-bold">{formatIDR(item.price)}</span>
-                        <span className={pct >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'}>
-                          {formatPct(pct)}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {activePage === 'market' && <MarketView />}
 
           {activePage === 'stock-detail' && <StockDetailView />}
 

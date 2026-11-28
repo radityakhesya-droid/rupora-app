@@ -1,27 +1,134 @@
 import { AssetItem, NotificationItem, PortfolioHolding } from '@/types/market';
 
-function generateSeries(base: number, points: number, volatility: number, drift = 0): number[] {
-  const arr: number[] = [];
-  let current = base * (1 - drift * 0.4);
-  for (let i = 0; i < points; i++) {
-    const wave = Math.sin(i * 0.45) * volatility * 0.4;
-    const step = ((i % 3 === 0 ? 1 : -0.7) * volatility * 0.35) + wave + (base * drift) / points;
-    current = Math.max(10, current + step);
-    arr.push(Math.round(current));
+/**
+ * Seed deterministik: SSR dan hydration klien harus menghasilkan series yang
+ * identik, jadi jangan pakai Math.random() saat membangun data awal.
+ */
+function hashSeed(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
   }
-  arr[arr.length - 1] = base;
-  return arr;
+  return h >>> 0;
 }
 
-function buildHistory(base: number, vol: number): Record<string, number[]> {
+function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Volatilitas relatif per tick. Saham receh (GOTO ~Rp 70) dapat bobot jauh lebih besar. */
+export function assetVolatility(price: number): number {
+  if (price < 150) return 0.075;
+  if (price < 800) return 0.028;
+  if (price < 3000) return 0.016;
+  return 0.009;
+}
+
+interface SeriesOptions {
+  points: number;
+  amplitude: number;
+  trend: number;
+  random: () => number;
+}
+
+function gaussianFrom(random: () => number): number {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = random();
+  while (v === 0) v = random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/**
+ * Series historis dengan micro-trend (siklus bull/bear), mean-reversion ke
+ * harga acuan, noise acak, dan spike fat-tail sesekali. Selalu berakhir di `base`.
+ */
+function generateSeries(base: number, opts: SeriesOptions): number[] {
+  const { points, amplitude, trend, random } = opts;
+  const out: number[] = [];
+  let current = base * (1 - trend * 0.35);
+  let phase = random() * Math.PI * 2;
+  let drift = (random() < 0.5 ? -1 : 1) * trend;
+
+  for (let i = 0; i < points; i += 1) {
+    phase += 0.16 + random() * 0.12;
+    if (i > 0 && i % 9 === 0) {
+      drift = (random() < 0.5 ? -1 : 1) * trend * (0.4 + random() * 0.8);
+    }
+    const wave = Math.sin(phase) * amplitude * 0.55;
+    const noise = gaussianFrom(random) * amplitude;
+    const spike = random() < 0.06 ? gaussianFrom(random) * amplitude * 2.1 : 0;
+    const meanPull = ((base - current) / Math.max(1, base)) * amplitude * 0.5;
+    current = Math.max(10, current + wave + noise + spike + drift * amplitude * 0.35 + meanPull);
+    out.push(current);
+  }
+
+  // Tarik ekor series ke harga acuan agar konsisten dengan `price`.
+  const gap = base - out[out.length - 1];
+  for (let i = 0; i < out.length; i += 1) {
+    const weight = (i + 1) / out.length;
+    out[i] = Math.max(10, out[i] + gap * weight);
+  }
+  out[out.length - 1] = base;
+  return out.map((v) => Math.round(v));
+}
+
+function buildHistory(base: number, seed: string): Record<string, number[]> {
+  const random = mulberry32(hashSeed(seed));
+  const vol = assetVolatility(base);
+  const pointCount = (n: number) => Math.round(n + random() * 6);
+
   return {
-    '1D': generateSeries(base, 24, vol * 0.35, 0.01),
-    '1W': generateSeries(base, 28, vol * 0.7, 0.025),
-    '1M': generateSeries(base, 30, vol * 1.2, 0.04),
-    '3M': generateSeries(base, 36, vol * 2.1, 0.08),
-    '6M': generateSeries(base, 40, vol * 3.0, 0.12),
-    '1Y': generateSeries(base, 48, vol * 4.5, 0.18),
-    'ALL': generateSeries(base, 54, vol * 6.5, 0.35),
+    '1D': generateSeries(base, {
+      points: pointCount(34),
+      amplitude: base * vol * 0.55,
+      trend: vol * 1.2,
+      random,
+    }),
+    '1W': generateSeries(base, {
+      points: pointCount(42),
+      amplitude: base * vol * 1.1,
+      trend: vol * 2.4,
+      random,
+    }),
+    '1M': generateSeries(base, {
+      points: pointCount(48),
+      amplitude: base * vol * 2,
+      trend: vol * 4.2,
+      random,
+    }),
+    '3M': generateSeries(base, {
+      points: pointCount(54),
+      amplitude: base * vol * 3.1,
+      trend: vol * 6.4,
+      random,
+    }),
+    '6M': generateSeries(base, {
+      points: pointCount(60),
+      amplitude: base * vol * 4.4,
+      trend: vol * 8.6,
+      random,
+    }),
+    '1Y': generateSeries(base, {
+      points: pointCount(66),
+      amplitude: base * vol * 6.2,
+      trend: vol * 12,
+      random,
+    }),
+    ALL: generateSeries(base, {
+      points: pointCount(72),
+      amplitude: base * vol * 8.5,
+      trend: vol * 17,
+      random,
+    }),
   };
 }
 
@@ -42,7 +149,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 8950,
     description: 'Bank swasta terbesar di Indonesia dengan fokus perbankan transaksi, ritel, dan korporasi.',
     color: '#1D4ED8',
-    history: buildHistory(10350, 150),
+    history: buildHistory(10350, 'BBCA'),
   },
   {
     ticker: 'BBRI',
@@ -60,7 +167,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 4320,
     description: 'Emiten perbankan dengan fokus utama pembiayaan segmen UMKM dan mikro di seluruh Indonesia.',
     color: '#0369A1',
-    history: buildHistory(4680, 95),
+    history: buildHistory(4680, 'BBRI'),
   },
   {
     ticker: 'BMRI',
@@ -78,7 +185,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 5725,
     description: 'Bank BUMN terkemuka dengan kekuatan di sektor pembiayaan korporasi dan layanan digital Livin.',
     color: '#1E3A8A',
-    history: buildHistory(6725, 115),
+    history: buildHistory(6725, 'BMRI'),
   },
   {
     ticker: 'TLKM',
@@ -96,7 +203,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2560,
     description: 'Penyedia layanan telekomunikasi, pusat data, dan infrastruktur digital terintegrasi di Indonesia.',
     color: '#DC2626',
-    history: buildHistory(2790, 65),
+    history: buildHistory(2790, 'TLKM'),
   },
   {
     ticker: 'ASII',
@@ -114,7 +221,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 4250,
     description: 'Konglomerasi terdiversifikasi di bidang otomotif, jasa keuangan, alat berat, dan agribisnis.',
     color: '#2563EB',
-    history: buildHistory(5025, 85),
+    history: buildHistory(5025, 'ASII'),
   },
   {
     ticker: 'ANTM',
@@ -132,7 +239,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1290,
     description: 'Perusahaan pertambangan terdiversifikasi dengan komoditas utama emas, nikel, dan bauksit.',
     color: '#0D9488',
-    history: buildHistory(1640, 50),
+    history: buildHistory(1640, 'ANTM'),
   },
   {
     ticker: 'GOTO',
@@ -150,7 +257,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 50,
     description: 'Ekosistem digital Indonesia yang mencakup layanan on-demand, teknologi finansial, dan e-commerce.',
     color: '#16A34A',
-    history: buildHistory(74, 4),
+    history: buildHistory(74, 'GOTO'),
   },
   {
     ticker: 'AMRT',
@@ -168,7 +275,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2560,
     description: 'Pengelola jaringan minimarket Alfamart dengan jangkauan gerai ritel luas di seluruh Nusantara.',
     color: '#E11D48',
-    history: buildHistory(2980, 55),
+    history: buildHistory(2980, 'AMRT'),
   },
   {
     ticker: 'NVDA',
@@ -186,7 +293,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1180000,
     description: 'Perancang GPU dan akselerator komputasi AI terkemuka dunia yang dikonversi ke investasi Rupiah.',
     color: '#16A34A',
-    history: buildHistory(2295000, 48000),
+    history: buildHistory(2295000, 'NVDA'),
   },
   {
     ticker: 'AAPL',
@@ -204,7 +311,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2690000,
     description: 'Perusahaan teknologi global pengembang ekosistem iPhone, Mac, iPad, dan layanan digital.',
     color: '#1E293B',
-    history: buildHistory(3685000, 42000),
+    history: buildHistory(3685000, 'AAPL'),
   },
   {
     ticker: 'GOOGL',
@@ -222,7 +329,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2150000,
     description: 'Induk usaha Google dengan fokus mesin pencari, komputasi awan, periklanan digital, dan AI.',
     color: '#2563EB',
-    history: buildHistory(2810000, 38000),
+    history: buildHistory(2810000, 'GOOGL'),
   },
   {
     ticker: '005930',
@@ -240,7 +347,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 615000,
     description: 'Raksasa elektronik dan produsen semikonduktor memori serta perangkat mobile asal Korea Selatan.',
     color: '#1D4ED8',
-    history: buildHistory(675000, 14000),
+    history: buildHistory(675000, '005930'),
   },
 
   {
@@ -259,7 +366,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 6720,
     description: 'Indeks acuan utama seluruh saham yang tercatat di Bursa Efek Indonesia (BEI).',
     color: '#356DFF',
-    history: buildHistory(7485, 72),
+    history: buildHistory(7485, 'IHSG'),
   },
   {
     ticker: 'LQ45',
@@ -277,7 +384,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 830,
     description: 'Indeks 45 emiten berkapitalisasi pasar besar dan likuiditas transaksi tinggi di BEI.',
     color: '#172A3A',
-    history: buildHistory(912, 12),
+    history: buildHistory(912, 'LQ45'),
   },
   {
     ticker: 'IDX30',
@@ -295,7 +402,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 425,
     description: 'Indeks 30 saham unggulan dengan fundamental solid dan frekuensi perdagangan tinggi.',
     color: '#0F172A',
-    history: buildHistory(468, 8),
+    history: buildHistory(468, 'IDX30'),
   },
   {
     ticker: 'SP500',
@@ -313,7 +420,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 4950,
     description: 'Indeks acuan 500 perusahaan publik berkapitalisasi besar di Amerika Serikat.',
     color: '#1E40AF',
-    history: buildHistory(6040, 48),
+    history: buildHistory(6040, 'SP500'),
   },
   {
     ticker: 'NASDAQ',
@@ -331,7 +438,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 15200,
     description: 'Indeks saham berbasis teknologi dan pertumbuhan tinggi di bursa Nasdaq.',
     color: '#2563EB',
-    history: buildHistory(19480, 145),
+    history: buildHistory(19480, 'NASDAQ'),
   },
   {
     ticker: 'XISR',
@@ -349,7 +456,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 405,
     description: 'Reksa dana bursa yang mereplikasi kinerja saham-saham berprinsip keberlanjutan di BEI.',
     color: '#059669',
-    history: buildHistory(454, 7),
+    history: buildHistory(454, 'XISR'),
   },
   {
     ticker: 'XBNI',
@@ -367,7 +474,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1050,
     description: 'ETF berbasis indeks saham berkapitalisasi besar dan menengah Indonesia.',
     color: '#0284C7',
-    history: buildHistory(1195, 18),
+    history: buildHistory(1195, 'XBNI'),
   },
   {
     ticker: 'GOLD',
@@ -385,7 +492,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1250000,
     description: 'Acuan investasi harga emas batangan per gram dalam mata uang Rupiah.',
     color: '#D97706',
-    history: buildHistory(1620000, 15000),
+    history: buildHistory(1620000, 'GOLD'),
   },
   {
     ticker: 'USDIDR',
@@ -403,7 +510,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 15380,
     description: 'Investasi nilai tukar Dolar Amerika Serikat terhadap Rupiah Indonesia.',
     color: '#4F46E5',
-    history: buildHistory(15920, 55),
+    history: buildHistory(15920, 'USDIDR'),
   },
   {
     ticker: 'BTC',
@@ -421,7 +528,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 940000000,
     description: 'Aset kripto dengan kapitalisasi pasar terbesar dalam denominasi investasi Rupiah.',
     color: '#F59E0B',
-    history: buildHistory(1545000000, 28000000),
+    history: buildHistory(1545000000, 'BTC'),
   },
   {
     ticker: 'ETH',
@@ -439,7 +546,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 38000000,
     description: 'Jaringan kontrak pintar utama yang dinilai dalam investasi pasangan Rupiah.',
     color: '#6366F1',
-    history: buildHistory(54800000, 1250000),
+    history: buildHistory(54800000, 'ETH'),
   },
   {
     ticker: 'SPACEX',
@@ -457,15 +564,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1750000,
     color: '#0F172A',
     description: 'Aset perusahaan antariksa dan komunikasi satelit komersial.',
-    history: {
-      '1D': [2390000, 2405000, 2418000, 2432000, 2450000],
-      '1W': [2310000, 2345000, 2370000, 2410000, 2450000],
-      '1M': [2180000, 2240000, 2320000, 2395000, 2450000],
-      '3M': [1980000, 2100000, 2250000, 2360000, 2450000],
-      '6M': [1820000, 1950000, 2120000, 2290000, 2450000],
-      '1Y': [1750000, 1920000, 2140000, 2310000, 2450000],
-      ALL: [1500000, 1750000, 2050000, 2280000, 2450000],
-    },
+    history: buildHistory(2450000, 'SPACEX'),
   },
   {
     ticker: 'MSFT',
@@ -483,15 +582,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 5640000,
     color: '#2563EB',
     description: 'Pengembang perangkat lunak enterprise, komputasi awan Azure, dan ekosistem AI.',
-    history: {
-      '1D': [6780000, 6802000, 6815000, 6834000, 6850000],
-      '1W': [6620000, 6675000, 6710000, 6790000, 6850000],
-      '1M': [6380000, 6490000, 6610000, 6720000, 6850000],
-      '3M': [6050000, 6240000, 6460000, 6650000, 6850000],
-      '6M': [5820000, 6080000, 6340000, 6590000, 6850000],
-      '1Y': [5640000, 5950000, 6280000, 6570000, 6850000],
-      ALL: [4800000, 5250000, 5780000, 6320000, 6850000],
-    },
+    history: buildHistory(6850000, 'MSFT'),
   },
   {
     ticker: 'TSLA',
@@ -509,15 +600,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2740000,
     color: '#DC2626',
     description: 'Produsen kendaraan listrik, sistem penyimpanan energi baterai, dan teknologi otonom.',
-    history: {
-      '1D': [4185000, 4160000, 4145000, 4130000, 4120000],
-      '1W': [3960000, 4030000, 4110000, 4175000, 4120000],
-      '1M': [3680000, 3840000, 3990000, 4150000, 4120000],
-      '3M': [3250000, 3520000, 3810000, 4050000, 4120000],
-      '6M': [2980000, 3310000, 3690000, 3950000, 4120000],
-      '1Y': [2740000, 3150000, 3580000, 3890000, 4120000],
-      ALL: [2100000, 2650000, 3200000, 3750000, 4120000],
-    },
+    history: buildHistory(4120000, 'TSLA'),
   },
   {
     ticker: 'DCII',
@@ -535,15 +618,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 31500,
     color: '#1D4ED8',
     description: 'Penyedia layanan pusat data (data center) Tier-IV di Indonesia.',
-    history: {
-      '1D': [47200, 47600, 47950, 48200, 48500],
-      '1W': [44800, 45500, 46400, 47300, 48500],
-      '1M': [41200, 42900, 44800, 46700, 48500],
-      '3M': [36800, 39500, 42400, 45600, 48500],
-      '6M': [33500, 37100, 40900, 44800, 48500],
-      '1Y': [31500, 35800, 40200, 44500, 48500],
-      ALL: [22000, 28500, 35000, 41800, 48500],
-    },
+    history: buildHistory(48500, 'DCII'),
   },
   {
     ticker: 'GGRM',
@@ -561,15 +636,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 14900,
     color: '#B45309',
     description: 'Produsen rokok kretek utama di Indonesia yang berbasis di Kediri.',
-    history: {
-      '1D': [16600, 16675, 16720, 16790, 16850],
-      '1W': [16150, 16300, 16480, 16620, 16850],
-      '1M': [15600, 15950, 16250, 16550, 16850],
-      '3M': [15200, 15700, 16100, 16450, 16850],
-      '6M': [16400, 15900, 15500, 16200, 16850],
-      '1Y': [18500, 17200, 15800, 16300, 16850],
-      ALL: [24000, 21500, 19000, 17500, 16850],
-    },
+    history: buildHistory(16850, 'GGRM'),
   },
   {
     ticker: 'SMAR',
@@ -587,15 +654,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 4320,
     color: '#15803D',
     description: 'Perusahaan agribisnis kelapa sawit dan produk konsumen terintegrasi grup Sinar Mas.',
-    history: {
-      '1D': [4860, 4875, 4890, 4905, 4920],
-      '1W': [4740, 4780, 4820, 4865, 4920],
-      '1M': [4580, 4670, 4750, 4840, 4920],
-      '3M': [4420, 4560, 4690, 4810, 4920],
-      '6M': [4350, 4510, 4670, 4800, 4920],
-      '1Y': [4320, 4540, 4720, 4850, 4920],
-      ALL: [3800, 4150, 4450, 4720, 4920],
-    },
+    history: buildHistory(4920, 'SMAR'),
   },
   {
     ticker: 'BMW',
@@ -613,15 +672,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 1180000,
     color: '#0284C7',
     description: 'Produsen otomotif premium asal Jerman untuk lini kendaraan BMW, MINI, dan Rolls-Royce.',
-    history: {
-      '1D': [1325000, 1329000, 1333000, 1337000, 1340000],
-      '1W': [1295000, 1308000, 1318000, 1326000, 1340000],
-      '1M': [1250000, 1275000, 1298000, 1320000, 1340000],
-      '3M': [1210000, 1245000, 1280000, 1312000, 1340000],
-      '6M': [1190000, 1230000, 1270000, 1305000, 1340000],
-      '1Y': [1180000, 1240000, 1310000, 1290000, 1340000],
-      ALL: [980000, 1120000, 1260000, 1315000, 1340000],
-    },
+    history: buildHistory(1340000, 'BMW'),
   },
   {
     ticker: 'LAMBO',
@@ -639,15 +690,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2850000,
     color: '#CA8A04',
     description: 'Aset produsen supercar dan SUV mewah asal Sant’Agata Bolognese, Italia.',
-    history: {
-      '1D': [3580000, 3598000, 3615000, 3632000, 3650000],
-      '1W': [3490000, 3525000, 3560000, 3595000, 3650000],
-      '1M': [3320000, 3410000, 3500000, 3580000, 3650000],
-      '3M': [3100000, 3260000, 3420000, 3540000, 3650000],
-      '6M': [2950000, 3150000, 3350000, 3510000, 3650000],
-      '1Y': [2850000, 3100000, 3340000, 3520000, 3650000],
-      ALL: [2300000, 2700000, 3100000, 3400000, 3650000],
-    },
+    history: buildHistory(3650000, 'LAMBO'),
   },
   {
     ticker: 'RACE',
@@ -665,15 +708,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 5890000,
     color: '#E11D48',
     description: 'Produsen mobil sport mewah dan tim balap ikonik asal Maranello, Italia.',
-    history: {
-      '1D': [7160000, 7180000, 7200000, 7220000, 7240000],
-      '1W': [7010000, 7060000, 7110000, 7170000, 7240000],
-      '1M': [6780000, 6910000, 7030000, 7140000, 7240000],
-      '3M': [6420000, 6650000, 6880000, 7080000, 7240000],
-      '6M': [6120000, 6410000, 6720000, 7010000, 7240000],
-      '1Y': [5890000, 6280000, 6670000, 6980000, 7240000],
-      ALL: [4600000, 5250000, 5950000, 6620000, 7240000],
-    },
+    history: buildHistory(7240000, 'RACE'),
   },
   {
     ticker: 'TM',
@@ -691,15 +726,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 2790000,
     color: '#DC2626',
     description: 'Produsen otomotif global dengan lini kendaraan hybrid, bensin, dan listrik.',
-    history: {
-      '1D': [3145000, 3154000, 3162000, 3171000, 3180000],
-      '1W': [3080000, 3105000, 3125000, 3150000, 3180000],
-      '1M': [2990000, 3040000, 3090000, 3140000, 3180000],
-      '3M': [2880000, 2960000, 3040000, 3115000, 3180000],
-      '6M': [2820000, 2920000, 3020000, 3105000, 3180000],
-      '1Y': [2790000, 2950000, 3120000, 3090000, 3180000],
-      ALL: [2250000, 2550000, 2850000, 3050000, 3180000],
-    },
+    history: buildHistory(3180000, 'TM'),
   },
   {
     ticker: 'MSBHY',
@@ -717,15 +744,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 328000,
     color: '#B91C1C',
     description: 'Perusahaan perdagangan dan investasi global dengan portofolio energi, mobilitas, dan industri.',
-    history: {
-      '1D': [379000, 380500, 382000, 383500, 385000],
-      '1W': [368000, 372000, 376000, 380000, 385000],
-      '1M': [355000, 363000, 371000, 378000, 385000],
-      '3M': [340000, 352000, 364000, 375000, 385000],
-      '6M': [332000, 346000, 360000, 373000, 385000],
-      '1Y': [328000, 348000, 368000, 377000, 385000],
-      ALL: [260000, 295000, 330000, 362000, 385000],
-    },
+    history: buildHistory(385000, 'MSBHY'),
   },
   {
     ticker: 'HMC',
@@ -743,15 +762,7 @@ export const INITIAL_ASSETS: AssetItem[] = [
     low52w: 425000,
     color: '#EA580C',
     description: 'Produsen sepeda motor, mobil, dan mesin daya asal Jepang.',
-    history: {
-      '1D': [488000, 490000, 491500, 493200, 495000],
-      '1W': [476000, 480000, 484000, 489000, 495000],
-      '1M': [458000, 468000, 478000, 487000, 495000],
-      '3M': [442000, 456000, 470000, 483000, 495000],
-      '6M': [430000, 448000, 466000, 481000, 495000],
-      '1Y': [425000, 449000, 472000, 486000, 495000],
-      ALL: [350000, 390000, 430000, 468000, 495000],
-    },
+    history: buildHistory(495000, 'HMC'),
   },
 ];
 

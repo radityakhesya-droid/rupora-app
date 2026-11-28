@@ -14,6 +14,7 @@ export function StockDetailView() {
     selectedTicker,
     watchlist,
     holdings,
+    cashBalance,
     toggleWatchlist,
     simulateOrder,
     setActivePage,
@@ -242,6 +243,25 @@ export function StockDetailView() {
               <p className="text-[#8B95A5]">
                 Estimasi total: <strong className="text-[#356DFF]">{formatIDR(asset.price * qty)}</strong>
               </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                <span className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#17212B] dark:bg-slate-800 dark:text-white">
+                  Saldo Tersedia: {formatIDR(cashBalance)}
+                </span>
+                {orderSide === 'BUY' ? (
+                  <span
+                    className={`text-[11px] font-semibold ${
+                      cashBalance - asset.price * qty >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'
+                    }`}
+                  >
+                    Sisa saldo setelah beli: {formatIDR(Math.max(0, cashBalance - asset.price * qty))}
+                    {cashBalance - asset.price * qty < 0 && ' (saldo tidak cukup)'}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-semibold text-[#16B981]">
+                    Saldo setelah jual: {formatIDR(cashBalance + asset.price * qty)}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {orderSide === 'SELL' && ownedQty > 0 && (

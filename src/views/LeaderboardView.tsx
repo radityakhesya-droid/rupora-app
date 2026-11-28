@@ -54,12 +54,23 @@ const SEED_TRADERS: Record<PeriodTab, Omit<TraderRank, 'isCurrentUser'>[]> = {
 };
 
 export function LeaderboardView() {
-  const { user, trades, holdings, cashBalance, addCashBalance, showToast } = useRupora();
+  const {
+    user,
+    trades,
+    holdings,
+    cashBalance,
+    addCashBalance,
+    showToast,
+    dailyClaim,
+    dailyClaimCountdown,
+    claimingDaily,
+    claimDailyReward,
+  } = useRupora();
   const [period, setPeriod] = useState<PeriodTab>('ALL');
   const [dbRows, setDbRows] = useState<TraderRank[] | null>(null);
 
-  const [isAdmin, setIsAdmin] = useState(user.email === 'jisamsoe178@gmail.com');
-  const [dailyClaims, setDailyClaims] = useState(0);
+  // Hak admin HANYA dari profil user yang login (role='admin' atau email owner).
+  const isAdmin = user.isAdmin;
   const [claimedRankLevels, setClaimedRankLevels] = useState<number[]>([]);
 
   const [mintAmount, setMintAmount] = useState(50000000);
@@ -67,29 +78,9 @@ export function LeaderboardView() {
   const [sendAmount, setSendAmount] = useState(5000000);
 
   useEffect(() => {
-    setIsAdmin(
-      user.email === 'jisamsoe178@gmail.com' ||
-        user.accountType.toLowerCase().includes('admin')
-    );
-  }, [user.email, user.accountType]);
-
-  useEffect(() => {
     let active = true;
     const supabase = getSupabaseClient();
     if (!supabase) return;
-
-    supabase.auth.getUser().then(async ({ data }) => {
-      if (!active || !data.user) return;
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('role, daily_claims_count')
-        .eq('id', data.user.id)
-        .single();
-      if (prof && active) {
-        setIsAdmin(prof.role === 'admin' || data.user.email === 'jisamsoe178@gmail.com');
-        setDailyClaims(Number(prof.daily_claims_count) || 0);
-      }
-    });
 
     supabase
       .rpc('get_profit_leaderboard', { period_filter: period })
@@ -150,23 +141,9 @@ export function LeaderboardView() {
   }, [userStats.totalProfit, isAdmin, claimedRankLevels, addCashBalance, showToast]);
 
   const handleClaimDaily = async () => {
-    if (dailyClaims >= 7) {
-      showToast('Bonus harian 100 ribu selama 7 hari sudah selesai diklaim.');
-      return;
-    }
-    const nextDay = dailyClaims + 1;
-    const supabase = getSupabaseClient();
-    if (supabase) {
-      const { data, error } = await supabase.rpc('claim_daily_bonus');
-      if (!error && data?.ok) {
-        setDailyClaims(nextDay);
-        addCashBalance(100_000, 'Bonus harian hari ' + nextDay + '/7');
-        showToast(data.message || 'Bonus harian +Rp 100.000 berhasil diklaim.');
-        return;
-      }
-    }
-    setDailyClaims(nextDay);
-    addCashBalance(100_000, 'Bonus harian hari ' + nextDay + '/7');
+    // Cooldown 24 jam dijaga di context (guard ganda: UI + handler).
+    if (!dailyClaim.available || claimingDaily) return;
+    await claimDailyReward();
   };
 
   const handleAdminMint = async (e: React.FormEvent) => {
@@ -292,14 +269,28 @@ export function LeaderboardView() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleClaimDaily}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#16B981] px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600"
-          >
-            <Gift className="h-4 w-4" />
-            Klaim Rp 100rb ({Math.min(dailyClaims, 7)}/7 Hari)
-          </button>
+          <div className="flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={handleClaimDaily}
+              disabled={!dailyClaim.available || claimingDaily}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#16B981] px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-700"
+            >
+              <Gift className="h-4 w-4" />
+              {claimingDaily
+                ? 'Memproses…'
+                : dailyClaim.available
+                  ? `Klaim ${formatIDR(100_000)} (${dailyClaim.count}/${dailyClaim.totalDays} Hari)`
+                  : `Klaim dalam ${dailyClaimCountdown}`}
+            </button>
+            <p className="text-[10px] text-slate-300 tabular-nums">
+              {dailyClaim.count >= dailyClaim.totalDays
+                ? 'Bonus 7 hari sudah selesai.'
+                : dailyClaim.available
+                  ? 'Klaim berikutnya tersedia sekarang.'
+                  : `Klaim berikutnya: ${new Date(dailyClaim.nextClaimAt ?? Date.now()).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -310,7 +301,7 @@ export function LeaderboardView() {
             <h2 className="font-display text-base font-bold">Panel Admin • Overlord</h2>
           </div>
           <p className="mt-1 text-xs text-[#8B95A5]">
-            User pertama di database otomatis menjadi Admin dengan rank <strong>Overlord</strong>. Tambah saldo tanpa batas atau kirim saldo ke user lain.
+            User dengan <strong>role = 'admin'</strong> atau email owner otomatis menjadi Admin rank <strong>Overlord</strong>. Tambah saldo tanpa batas atau kirim saldo ke user lain. Akun biasa tidak melihat panel ini.
           </p>
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
