@@ -1,19 +1,28 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Wallet, TrendingUp, Zap, X, Scale, PieChart, Check, Layers } from 'lucide-react';
+import {
+  Check,
+  Layers,
+  PieChart,
+  Scale,
+  Search,
+  TrendingUp,
+  Wallet,
+  X,
+  Zap,
+} from 'lucide-react';
 import { useRupora } from '@/context/RuporaContext';
-import { formatIDR, formatPct } from '@/utils/formatters';
+import { formatIDR, formatPct, pnlPillClass, tickerBadge } from '@/utils/formatters';
 import { Sparkline } from '@/components/Sparkline';
 import { LiveBadge } from '@/components/LiveBadge';
 import { AssetCategory } from '@/types/market';
-import {
-  BatchAllocationMode,
-  BatchCategoryFilter,
-  planBatchInvestment,
-} from '@/lib/batchInvest';
+import { BatchAllocationMode, BatchCategoryFilter, planBatchInvestment } from '@/lib/batchInvest';
 
 const CATEGORIES: AssetCategory[] = ['Saham', 'Indeks', 'ETF', 'Komoditas', 'Kripto'];
+
+const CARD =
+  'rounded-[24px] border border-[#E6EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.03)] dark:border-white/10 dark:bg-[#17232F] dark:shadow-[0_1px_2px_rgba(0,0,0,0.4),0_10px_28px_-18px_rgba(0,0,0,0.9)]';
 
 export function MarketView() {
   const { assets, cashBalance, holdings, openStockDetail, investInAllMarket } = useRupora();
@@ -34,99 +43,175 @@ export function MarketView() {
   }, 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display text-2xl font-bold">Market</h1>
-          <LiveBadge />
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-[22px] font-bold tracking-[-0.02em] text-[#17212B] dark:text-white">
+              Market
+            </h1>
+            <LiveBadge />
+          </div>
+          <p className="mt-1 text-[12.5px] text-[#5F6B7C] dark:text-[#93A1B5]">
+            {filtered.length} aset tersedia · harga bergerak tiap detik
+          </p>
         </div>
+
         <button
           type="button"
           onClick={() => setBatchOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#356DFF] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#2558E8]"
+          className="group inline-flex items-center gap-1.5 rounded-full bg-[#356DFF] px-4 py-2 text-[12px] font-bold text-white shadow-[0_10px_24px_-12px_rgba(53,109,255,0.95)] transition-[transform,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2558E8] active:scale-[0.97]"
         >
-          <Zap className="h-3.5 w-3.5" />
+          <Zap className="h-3.5 w-3.5 transition-transform duration-300 group-hover:scale-110" fill="currentColor" />
           Investasi Market
         </button>
       </div>
 
-      {/* Daya beli user yang sedang login */}
-      <section className="flex flex-wrap items-center gap-3 rounded-[22px] border border-[#E8EDF3] bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF1FF] text-[#356DFF]">
-          <Wallet className="h-5 w-5" />
+      {/* Ringkasan saldo & portofolio */}
+      <section className={`${CARD} flex flex-wrap items-center gap-4 p-4 sm:p-5`}>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#EAF1FF] to-[#F6FAFF] text-[#356DFF] ring-1 ring-inset ring-[#356DFF]/12 dark:from-blue-500/20 dark:to-blue-500/5">
+            <Wallet className="h-5 w-5" strokeWidth={2} />
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5F6B7C] dark:text-[#93A1B5]">
+              Saldo Tersedia
+            </p>
+            <p className="font-display text-[19px] font-bold tabular-nums text-[#17212B] dark:text-white">
+              {formatIDR(cashBalance)}
+            </p>
+          </div>
         </div>
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8B95A5]">
-            Saldo Tersedia
-          </p>
-          <p className="font-display text-xl font-bold tabular-nums text-[#17212B] dark:text-white">
-            {formatIDR(cashBalance)}
-          </p>
-        </div>
+
         <div className="ml-auto text-right">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8B95A5]">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5F6B7C] dark:text-[#93A1B5]">
             Nilai Portofolio
           </p>
-          <p className="font-display text-base font-bold tabular-nums text-[#16B981]">
+          <p
+            className={`font-display text-[16px] font-bold tabular-nums ${
+              portfolioValue > 0 ? 'text-[#0A7F58] dark:text-[#4BE0A8]' : 'text-[#17212B] dark:text-white'
+            }`}
+          >
             {formatIDR(portfolioValue)}
           </p>
         </div>
       </section>
 
-      <input
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Cari saham, perusahaan, atau kode..."
-        className="w-full rounded-2xl border border-[#E8EDF3] bg-white px-4 py-2.5 text-sm dark:border-slate-800 dark:bg-slate-900"
-      />
+      {/* Pencarian + kategori */}
+      <div className="space-y-3">
+        <div className="group relative">
+          <Search
+            className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#B4BECD] transition-colors duration-200 group-focus-within:text-[#356DFF]"
+            strokeWidth={2}
+          />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari saham, perusahaan, atau kode..."
+            className="w-full rounded-[16px] border border-[#E6EBF2] bg-white py-3 pl-11 pr-10 text-[13px] text-[#17212B] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-[#B4BECD] focus:border-[#356DFF] focus:shadow-[0_0_0_3px_rgba(53,109,255,0.1)] dark:border-white/8 dark:bg-[#111B28] dark:text-white"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[#B4BECD] transition hover:bg-[#F3F5F9] hover:text-[#5C6878] active:scale-90 dark:hover:bg-white/10"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
 
-      <div className="flex gap-2 overflow-x-auto no-scrollbar">
-        {CATEGORIES.map((c) => (
-          <button
-            key={c}
-            onClick={() => setCat(c)}
-            className={`${
-              cat === c ? 'bg-[#356DFF] text-white' : 'bg-white text-[#8B95A5]'
-            } rounded-2xl px-4 py-2 text-xs font-semibold`}
-          >
-            {c}
-          </button>
-        ))}
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 no-scrollbar">
+          {CATEGORIES.map((c) => {
+            const active = cat === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCat(c)}
+                aria-pressed={active}
+                className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11.5px] font-semibold transition-[transform,background-color,color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 ${
+                  active
+                    ? 'bg-[#172A3A] text-white shadow-[0_6px_16px_-10px_rgba(23,42,58,0.9)] dark:bg-[#356DFF] dark:text-white'
+                    : 'border border-[#E6EBF2] bg-white text-[#5F6B7C] dark:text-[#93A1B5] hover:border-[#C9D6EA] hover:text-[#5C6878] dark:border-white/8 dark:bg-white/[0.03]'
+                }`}
+              >
+                {c}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Daftar aset */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((item, idx) => {
-          const pct = ((item.price - item.prevClose) / item.prevClose) * 100;
+          const diff = item.price - item.prevClose;
+          const pct = item.prevClose > 0 ? (diff / item.prevClose) * 100 : 0;
           const owned = holdings.find((h) => h.ticker === item.ticker);
+          const isPos = diff >= 0;
+
           return (
-            <div
+            <button
               key={`${item.ticker}-${idx}`}
+              type="button"
               onClick={() => openStockDetail(item.ticker)}
-              className="cursor-pointer rounded-[22px] border border-[#E8EDF3] bg-white p-4 transition hover:border-[#356DFF]/40 dark:border-slate-800 dark:bg-slate-900"
+              className={`rise card-lift group w-full overflow-hidden ${CARD} p-4 text-left hover:border-[#356DFF]/35`}
+              style={{ ['--i' as string]: Math.min(idx, 9) }}
             >
-              <div className="flex justify-between">
-                <div>
-                  <p className="text-sm font-bold">{item.ticker}</p>
-                  <p className="text-xs text-[#8B95A5]">{item.name}</p>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-bold text-white ring-1 ring-inset ring-black/5 ${tickerBadge(item.ticker).className}`}
+                    style={{ backgroundColor: item.color }}
+                  >
+                    {tickerBadge(item.ticker).label}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-bold text-[#17212B] dark:text-white">
+                      {item.ticker}
+                    </p>
+                    <p className="truncate text-[11px] text-[#5F6B7C] dark:text-[#93A1B5]">{item.name}</p>
+                  </div>
                 </div>
-                <Sparkline data={item.history['1D']} positive={pct >= 0} />
+                <span className="shrink-0 opacity-90 transition-opacity duration-200 group-hover:opacity-100">
+                  <Sparkline data={item.history['1D']} positive={isPos} width={64} height={26} />
+                </span>
               </div>
-              <div className="mt-3 flex justify-between text-xs tabular-nums">
-                <span className="font-bold">{formatIDR(item.price)}</span>
-                <span className={pct >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'}>
+
+              <div className="mt-3.5 flex items-end justify-between gap-2 tabular-nums">
+                <span className="font-display text-[14.5px] font-bold text-[#17212B] dark:text-white">
+                  {formatIDR(item.price)}
+                </span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
+                    pnlPillClass(diff)
+                  }`}
+                >
                   {formatPct(pct)}
                 </span>
               </div>
+
               {owned && (
-                <p className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#16B981]/10 px-2 py-0.5 text-[10px] font-semibold text-[#16B981] tabular-nums">
+                <p className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-[#16B981]/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[#0A7F58] dark:text-[#4BE0A8]">
                   <TrendingUp className="h-3 w-3" />
                   Dimiliki {owned.quantity.toLocaleString('id-ID')} unit
                 </p>
               )}
-            </div>
+            </button>
           );
         })}
       </div>
+
+      {filtered.length === 0 && (
+        <div className={`${CARD} px-6 py-12 text-center`}>
+          <Search className="mx-auto h-6 w-6 text-[#C2CBDA]" strokeWidth={1.6} />
+          <p className="mt-2 text-[12.5px] text-[#5F6B7C] dark:text-[#93A1B5]">
+            Tidak ada aset yang cocok dengan &ldquo;{search}&rdquo;.
+          </p>
+        </div>
+      )}
 
       {batchOpen && (
         <BatchInvestModal
@@ -160,14 +245,7 @@ const MODES: { key: BatchAllocationMode; label: string; hint: string; icon: Reac
   },
 ];
 
-const CATEGORY_OPTIONS: BatchCategoryFilter[] = [
-  'all',
-  'Saham',
-  'Indeks',
-  'ETF',
-  'Komoditas',
-  'Kripto',
-];
+const CATEGORY_OPTIONS: BatchCategoryFilter[] = ['all', 'Saham', 'Indeks', 'ETF', 'Komoditas', 'Kripto'];
 
 function BatchInvestModal({
   onClose,
@@ -198,7 +276,6 @@ function BatchInvestModal({
   );
 
   const overBudget = amount > cashBalance;
-
   const canExecute = plan.allocations.length > 0 && plan.totalCost <= cashBalance;
 
   const applyPreset = (ratio: number) => {
@@ -207,24 +284,29 @@ function BatchInvestModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-[#0A1220]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Investasi semua aset market"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[26px] bg-white shadow-2xl dark:bg-slate-900 sm:rounded-[26px]"
+        className="page-enter flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] border border-white/10 bg-white shadow-[0_-20px_70px_-20px_rgba(8,15,28,0.5)] dark:bg-[#0F1928] sm:rounded-[26px] sm:shadow-[0_30px_80px_-30px_rgba(8,15,28,0.6)]"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E8EDF3] p-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-3 border-b border-[#EDF1F6] p-4 dark:border-white/8">
           <div>
-            <h2 className="font-display text-base font-bold">Investasi Semua Perusahaan</h2>
-            <p className="text-[11px] text-[#8B95A5]">
+            <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-[#17212B] dark:text-white">
+              Investasi Semua Perusahaan
+            </h2>
+            <p className="mt-0.5 text-[11px] text-[#5F6B7C] dark:text-[#93A1B5]">
               Borong seluruh aset market sekaligus dalam satu transaksi
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#8B95A5] hover:bg-[#F3F5F9] dark:hover:bg-slate-800"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-[#5F6B7C] dark:text-[#93A1B5] transition hover:bg-[#F3F5F9] active:scale-90 dark:hover:bg-white/10"
             aria-label="Tutup"
           >
             <X className="h-4 w-4" />
@@ -232,23 +314,21 @@ function BatchInvestModal({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          {/* Saldo kas */}
-          <div className="flex items-center justify-between rounded-2xl bg-[#EAF1FF]/70 px-3.5 py-3 dark:bg-slate-800/70">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#356DFF]">
+          <div className="flex items-center justify-between rounded-[16px] border border-[#356DFF]/12 bg-[#F5F9FF] px-3.5 py-3 dark:border-blue-500/20 dark:bg-blue-500/8">
+            <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#356DFF]">
               Saldo Cash
             </span>
-            <span className="font-display text-sm font-bold tabular-nums text-[#17212B] dark:text-white">
+            <span className="font-display text-[13.5px] font-bold tabular-nums text-[#17212B] dark:text-white">
               {formatIDR(cashBalance)}
             </span>
           </div>
 
-          {/* Nominal */}
           <div className="space-y-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-[#8B95A5]">
+            <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#5F6B7C] dark:text-[#93A1B5]">
               Total Modal Investasi
             </label>
             <div className="relative">
-              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-lg font-bold text-[#8B95A5]">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 font-display text-base font-bold text-[#B4BECD]">
                 Rp
               </span>
               <input
@@ -256,7 +336,7 @@ function BatchInvestModal({
                 value={rawAmount ? Number(rawAmount).toLocaleString('id-ID') : ''}
                 onChange={(e) => setRawAmount(e.target.value.replace(/\D/g, ''))}
                 placeholder="1.000.000"
-                className="w-full rounded-2xl border border-[#E8EDF3] py-3 pl-12 pr-4 font-display text-lg font-bold tabular-nums dark:border-slate-800 dark:bg-slate-800"
+                className="w-full rounded-[16px] border border-[#E6EBF2] bg-[#FAFBFD] py-3 pl-12 pr-4 font-display text-[16px] font-bold tabular-nums text-[#17212B] outline-none transition-[border-color,background-color,box-shadow] duration-200 focus:border-[#356DFF] focus:bg-white focus:shadow-[0_0_0_3px_rgba(53,109,255,0.12)] dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
               />
             </div>
             <div className="flex gap-2">
@@ -264,90 +344,98 @@ function BatchInvestModal({
                 { label: '25%', ratio: 0.25 },
                 { label: '50%', ratio: 0.5 },
                 { label: '100%', ratio: 1 },
-              ].map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => applyPreset(p.ratio)}
-                  className={`flex-1 rounded-xl border py-2 text-xs font-semibold transition ${
-                    rawAmount === String(Math.floor(cashBalance * p.ratio))
-                      ? 'border-[#356DFF] bg-[#EAF1FF] text-[#356DFF]'
-                      : 'border-[#E8EDF3] text-[#356DFF] hover:bg-[#EAF1FF] dark:border-slate-800'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
+              ].map((p) => {
+                const active = rawAmount === String(Math.floor(cashBalance * p.ratio));
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => applyPreset(p.ratio)}
+                    className={`flex-1 rounded-xl border py-2 text-[11.5px] font-bold transition-[transform,background-color,border-color,color] duration-200 active:scale-95 ${
+                      active
+                        ? 'border-[#356DFF] bg-[#EAF1FF] text-[#356DFF]'
+                        : 'border-[#E6EBF2] text-[#5C6878] hover:border-[#C9D6EA] hover:bg-[#FAFBFD] dark:border-white/10 dark:text-slate-300'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
             {overBudget && (
-              <p className="text-[11px] font-semibold text-[#F05A72]">
+              <p className="text-[11px] font-semibold leading-relaxed text-[#C9304A] dark:text-[#FF8AA0]">
                 Nominal melebihi saldo cash — alokasi otomatis dibatasi ke {formatIDR(cashBalance)}.
               </p>
             )}
           </div>
 
-          {/* Mode alokasi */}
           <div className="space-y-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-[#8B95A5]">
+            <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#5F6B7C] dark:text-[#93A1B5]">
               Mode Alokasi
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {MODES.map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => setMode(m.key)}
-                  className={`flex flex-col items-start gap-1 rounded-2xl border p-3 text-left transition ${
-                    mode === m.key
-                      ? 'border-[#356DFF] bg-[#EAF1FF]/60'
-                      : 'border-[#E8EDF3] hover:border-[#356DFF]/40 dark:border-slate-800'
-                  }`}
-                >
-                  <span
-                    className={`flex items-center gap-1.5 text-xs font-bold ${
-                      mode === m.key ? 'text-[#356DFF]' : 'text-[#17212B] dark:text-white'
+              {MODES.map((m) => {
+                const active = mode === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setMode(m.key)}
+                    aria-pressed={active}
+                    className={`flex flex-col items-start gap-1 rounded-[16px] border p-3 text-left transition-[transform,background-color,border-color] duration-200 active:scale-[0.98] ${
+                      active
+                        ? 'border-[#356DFF] bg-[#F5F9FF] dark:bg-blue-500/10'
+                        : 'border-[#E6EBF2] hover:border-[#C9D6EA] dark:border-white/10'
                     }`}
                   >
-                    {m.icon}
-                    {m.label}
-                  </span>
-                  <span className="text-[10px] leading-tight text-[#8B95A5]">{m.hint}</span>
-                </button>
-              ))}
+                    <span
+                      className={`flex items-center gap-1.5 text-[11.5px] font-bold ${
+                        active ? 'text-[#356DFF]' : 'text-[#17212B] dark:text-white'
+                      }`}
+                    >
+                      {m.icon}
+                      {m.label}
+                    </span>
+                    <span className="text-[10px] leading-tight text-[#5F6B7C] dark:text-[#93A1B5]">{m.hint}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Filter kategori */}
           <div className="space-y-2">
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-[#8B95A5]">
+            <label className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#5F6B7C] dark:text-[#93A1B5]">
               Cakupan Aset
             </label>
-            <div className="flex flex-wrap gap-2">
-              {CATEGORY_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCategory(c)}
-                  className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold transition ${
-                    category === c
-                      ? 'bg-[#172A3A] text-white'
-                      : 'bg-[#F3F5F9] text-[#8B95A5] dark:bg-slate-800'
-                  }`}
-                >
-                  {c === 'all' ? 'Semua Aset' : c}
-                </button>
-              ))}
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORY_OPTIONS.map((c) => {
+                const active = category === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCategory(c)}
+                    aria-pressed={active}
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-[transform,background-color,color] duration-200 active:scale-95 ${
+                      active
+                        ? 'bg-[#172A3A] text-white dark:bg-[#356DFF] dark:text-white'
+                        : 'bg-[#F3F5F9] text-[#5F6B7C] dark:text-[#93A1B5] hover:text-[#5C6878] dark:bg-white/[0.05]'
+                    }`}
+                  >
+                    {c === 'all' ? 'Semua Aset' : c}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Pratinjau */}
-          <div className="rounded-2xl border border-[#E8EDF3] p-3.5 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8B95A5]">
+          <div className="rounded-[16px] border border-[#E6EBF2] p-3.5 dark:border-white/8">
+            <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#5F6B7C] dark:text-[#93A1B5]">
               <Layers className="h-3.5 w-3.5" />
               Ringkasan Pratinjau
             </div>
-            <div className="mt-2.5 grid grid-cols-2 gap-2.5 text-xs tabular-nums">
-              <PreviewStat label="Perusahaan Dibeli" value={`${plan.allocations.length} aset`} />
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <PreviewStat label="Aset Dibeli" value={`${plan.allocations.length} aset`} />
               <PreviewStat label="Total Biaya" value={formatIDR(plan.totalCost)} />
               <PreviewStat
                 label="Saldo Kas Sisa"
@@ -361,19 +449,21 @@ function BatchInvestModal({
             </div>
 
             {plan.allocations.length > 0 && (
-              <div className="mt-3 max-h-40 space-y-1.5 overflow-y-auto border-t border-dashed border-[#E8EDF3] pt-2.5 dark:border-slate-800">
+              <div className="mt-3 max-h-40 space-y-1 overflow-y-auto border-t border-dashed border-[#E6EBF2] pt-2.5 dark:border-white/10">
                 {plan.allocations.map((a) => (
                   <div
                     key={a.ticker}
-                    className="flex items-center justify-between gap-2 text-[11px] tabular-nums"
+                    className="flex items-center justify-between gap-2 rounded-lg px-1 py-0.5 text-[11px] tabular-nums"
                   >
                     <span className="truncate font-semibold text-[#17212B] dark:text-white">
                       {a.ticker}
                     </span>
-                    <span className="shrink-0 text-[#8B95A5]">
+                    <span className="shrink-0 text-[#5F6B7C] dark:text-[#93A1B5]">
                       {a.quantity.toLocaleString('id-ID')} unit
                     </span>
-                    <span className="shrink-0 font-semibold">{formatIDR(a.cost)}</span>
+                    <span className="shrink-0 font-semibold text-[#17212B] dark:text-white">
+                      {formatIDR(a.cost)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -381,22 +471,21 @@ function BatchInvestModal({
 
             {plan.allocations.length === 0 && (
               <p className="mt-3 rounded-xl bg-[#FFF4E5] px-3 py-2.5 text-[11px] leading-relaxed text-[#8A5A00] dark:bg-amber-500/10 dark:text-amber-300">
-                Nominal ini belum cukup untuk membeli 1 unit aset apa pun di cakupan yang
-                dipilih. Naikkan nominal atau pilih cakupan yang lebih murah (mis. Saham
-                Indonesia).
+                Nominal ini belum cukup untuk membeli 1 unit aset apa pun di cakupan yang dipilih.
+                Naikkan nominal atau pilih cakupan yang lebih murah (mis. Saham Indonesia).
               </p>
             )}
           </div>
         </div>
 
-        <div className="border-t border-[#E8EDF3] p-4 dark:border-slate-800">
+        <div className="border-t border-[#EDF1F6] p-4 dark:border-white/8">
           <button
             type="button"
             disabled={!canExecute}
             onClick={() => onSubmit(amount, mode, category)}
-            className={`flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold text-white transition ${
+            className={`flex w-full items-center justify-center gap-2 rounded-[16px] py-3 text-[13px] font-bold text-white transition-[transform,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               canExecute
-                ? 'bg-[#356DFF] hover:bg-[#2558E8]'
+                ? 'bg-[#356DFF] shadow-[0_12px_26px_-14px_rgba(53,109,255,0.95)] hover:bg-[#2558E8] active:scale-[0.99]'
                 : 'cursor-not-allowed bg-[#C7D2E3] dark:bg-slate-700'
             }`}
           >
@@ -419,11 +508,11 @@ function PreviewStat({
   muted?: boolean;
 }) {
   return (
-    <div className="rounded-xl bg-[#F3F5F9]/80 px-2.5 py-2 dark:bg-slate-800/70">
-      <p className="text-[10px] text-[#8B95A5]">{label}</p>
+    <div className="rounded-xl bg-[#F7F9FC] px-2.5 py-2 dark:bg-white/[0.04]">
+      <p className="text-[10px] text-[#5F6B7C] dark:text-[#93A1B5]">{label}</p>
       <p
-        className={`mt-0.5 text-xs font-bold ${
-          muted ? 'text-[#8B95A5]' : 'text-[#17212B] dark:text-white'
+        className={`mt-0.5 text-[11.5px] font-bold tabular-nums ${
+          muted ? 'text-[#5F6B7C]' : 'text-[#17212B] dark:text-white'
         }`}
       >
         {value}

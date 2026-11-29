@@ -9,7 +9,7 @@ import React from 'react';
 export function LiveBadge({ className = '' }: { className?: string }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full bg-[#16B981]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#16B981] ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full bg-[#16B981]/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#0A7F58] dark:text-[#4BE0A8] ${className}`}
       title="Harga dan nilai portofolio diperbarui setiap 1 detik"
     >
       <span className="relative flex h-1.5 w-1.5">

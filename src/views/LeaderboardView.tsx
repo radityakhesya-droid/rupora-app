@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Trophy, Medal, TrendingUp, Flame, ShieldCheck, Gift, Send } from 'lucide-react';
+import { Crown, Flame, Gift, Medal, Send, ShieldCheck, TrendingDown, TrendingUp, Trophy } from 'lucide-react';
 import { useRupora } from '@/context/RuporaContext';
-import { formatIDR } from '@/utils/formatters';
+import { formatIDR, pnlTextClass } from '@/utils/formatters';
 import { getSupabaseClient } from '@/lib/supabase';
 import { evaluateRankProgress, OVERLORD_RANK, RANK_TIERS } from '@/lib/ranks';
 
@@ -52,6 +52,15 @@ const SEED_TRADERS: Record<PeriodTab, Omit<TraderRank, 'isCurrentUser'>[]> = {
     { id: 'u3', name: 'Dimas Prakoso', initials: 'DP', badge: 'Platinum • Tech Swing', profit: 21700000, tradesCount: 89, winRate: 69.7 },
   ],
 };
+
+const CARD =
+  'rounded-[24px] border border-[#E6EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.03)] dark:border-white/10 dark:bg-[#17232F] dark:shadow-[0_1px_2px_rgba(0,0,0,0.4),0_10px_28px_-18px_rgba(0,0,0,0.9)]';
+
+const MEDAL_TONE = [
+  'from-[#F5C042] to-[#C98A16]',
+  'from-[#D3DAE6] to-[#9AA7BA]',
+  'from-[#DFA06A] to-[#B2723B]',
+];
 
 export function LeaderboardView() {
   const {
@@ -210,21 +219,32 @@ export function LeaderboardView() {
   const myRankIndex = Math.max(0, rankings.findIndex((r) => r.isCurrentUser));
   const topThree = rankings.slice(0, 3);
 
+  const nextTarget = !isAdmin && rankInfo.nextTier ? rankInfo.nextTier : null;
+  const progressPct = nextTarget
+    ? Math.max(
+        4,
+        Math.min(100, (userStats.totalProfit / Math.max(1, nextTarget.minProfit)) * 100)
+      )
+    : 100;
+
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF1FF] px-3 py-1 text-[11px] font-bold text-[#356DFF]">
-            <Trophy className="h-3.5 w-3.5" />
-            RANK &amp; TOP PROFIT LEADERBOARD
-          </div>
-          <h1 className="mt-2 font-display text-2xl font-bold">Peringkat &amp; Rank Trader</h1>
-          <p className="text-xs text-[#8B95A5]">
-            Modal awal Rp 5.000.000 • Bonus harian Rp 100.000 (7 hari) • Naik rank otomatis + bonus saldo
+    <div className="space-y-4">
+      {/* ── Header ─────────────────────────────────────────────── */}
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF1FF] px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#356DFF] dark:bg-blue-500/15">
+            <Trophy className="h-3 w-3" />
+            Rank &amp; Top Profit
+          </span>
+          <h1 className="mt-2 font-display text-[20px] font-bold tracking-[-0.02em] text-[#17212B] dark:text-white">
+            Peringkat Trader
+          </h1>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#5F6B7C] dark:text-[#93A1B5]">
+            Modal awal Rp 5.000.000 · bonus harian Rp 100.000 · naik rank otomatis
           </p>
         </div>
 
-        <div className="flex rounded-2xl border border-[#E8EDF3] bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex rounded-[14px] border border-[#E6EBF2] bg-white p-0.5 dark:border-white/8 dark:bg-white/[0.04]">
           {(
             [
               { id: 'WEEKLY', label: 'Mingguan' },
@@ -235,11 +255,12 @@ export function LeaderboardView() {
             <button
               key={tab.id}
               onClick={() => setPeriod(tab.id)}
-              className={`${
+              aria-pressed={period === tab.id}
+              className={`rounded-[11px] px-3 py-1.5 text-[11px] font-bold transition-[background-color,color,box-shadow] duration-200 ${
                 period === tab.id
-                  ? 'bg-[#356DFF] text-white shadow-xs'
-                  : 'text-[#8B95A5] hover:text-[#17212B] dark:hover:text-white'
-              } rounded-xl px-4 py-2 text-xs font-semibold transition`}
+                  ? 'bg-[#172A3A] text-white shadow-[0_1px_3px_rgba(16,24,40,0.16)] dark:bg-[#356DFF] dark:text-white'
+                  : 'text-[#5F6B7C] dark:text-[#93A1B5] hover:text-[#5C6878]'
+              }`}
             >
               {tab.label}
             </button>
@@ -247,201 +268,294 @@ export function LeaderboardView() {
         </div>
       </header>
 
-      <section className="rounded-[22px] bg-gradient-to-r from-[#172A3A] to-[#223C52] p-5 text-white">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#356DFF] font-display text-base font-bold">
+      {/* ── Kartu rank saya ────────────────────────────────────── */}
+      <section className="relative overflow-hidden rounded-[26px] bg-[#0B1220] p-4 text-white shadow-[0_24px_60px_-32px_rgba(9,17,33,0.9)] sm:p-5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(85% 70% at 10% 0%, rgba(53,109,255,0.4) 0%, transparent 58%), radial-gradient(60% 60% at 96% 100%, rgba(79,195,255,0.14) 0%, transparent 64%)',
+          }}
+        />
+
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] bg-gradient-to-br from-[#356DFF] to-[#1B3FA8] font-display text-[15px] font-bold shadow-[0_10px_24px_-12px_rgba(53,109,255,0.9)]">
               #{myRankIndex + 1}
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="font-display text-lg font-bold">{user.name}</p>
-                <span className={`rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${isAdmin ? OVERLORD_RANK.badgeStyle : 'bg-amber-400 text-slate-950'}`}>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="truncate font-display text-[15px] font-bold">{user.name}</p>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] ${
+                    isAdmin ? OVERLORD_RANK.badgeStyle : 'bg-amber-400 text-slate-950'
+                  }`}
+                >
                   {rankInfo.rankName}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-300 tabular-nums">
-                Saldo Aktif: <strong>{formatIDR(cashBalance)}</strong>
-                {!isAdmin && rankInfo.nextTier && (
-                  <> • Target {rankInfo.nextTier.name}: {formatIDR(rankInfo.nextTier.minProfit)} (Bonus +{formatIDR(rankInfo.nextTier.bonusCash)})</>
-                )}
+              <p className="mt-0.5 truncate text-[11px] text-[#8FA6C9] tabular-nums">
+                Saldo aktif{' '}
+                <strong className="font-semibold text-white">{formatIDR(cashBalance)}</strong>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col items-end gap-1.5">
+          <div className="flex flex-col items-end gap-1">
             <button
               type="button"
               onClick={handleClaimDaily}
               disabled={!dailyClaim.available || claimingDaily}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#16B981] px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-[13px] bg-[#16B981] px-3.5 py-2.5 text-[11.5px] font-bold text-white shadow-[0_10px_22px_-14px_rgba(22,185,129,0.95)] transition-[transform,background-color] duration-200 hover:bg-[#12A472] active:scale-95 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-400 disabled:shadow-none"
             >
-              <Gift className="h-4 w-4" />
+              <Gift className="h-3.5 w-3.5" />
               {claimingDaily
                 ? 'Memproses…'
                 : dailyClaim.available
-                  ? `Klaim ${formatIDR(100_000)} (${dailyClaim.count}/${dailyClaim.totalDays} Hari)`
-                  : `Klaim dalam ${dailyClaimCountdown}`}
+                  ? `Klaim ${formatIDR(100_000)}`
+                  : dailyClaimCountdown}
             </button>
-            <p className="text-[10px] text-slate-300 tabular-nums">
+            <p className="text-[9.5px] text-[#7C93B4] tabular-nums">
               {dailyClaim.count >= dailyClaim.totalDays
-                ? 'Bonus 7 hari sudah selesai.'
+                ? 'Bonus 7 hari selesai'
                 : dailyClaim.available
-                  ? 'Klaim berikutnya tersedia sekarang.'
-                  : `Klaim berikutnya: ${new Date(dailyClaim.nextClaimAt ?? Date.now()).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`}
+                  ? `Hari ${dailyClaim.count}/${dailyClaim.totalDays} · tersedia sekarang`
+                  : `Berikutnya ${new Date(dailyClaim.nextClaimAt ?? Date.now()).toLocaleString('id-ID', {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    })}`}
             </p>
           </div>
         </div>
+
+        {nextTarget && (
+          <div className="relative mt-4">
+            <div className="flex items-center justify-between text-[10px] font-semibold tabular-nums">
+              <span className="text-[#8FA6C9]">
+                Menuju <span className="text-white">{nextTarget.name}</span>
+              </span>
+              <span className="text-[#7FA8FF]">
+                {formatIDR(userStats.totalProfit)} / {formatIDR(nextTarget.minProfit)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#356DFF] to-[#7FA8FF] shadow-[0_0_12px_rgba(53,109,255,0.8)] transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[9.5px] text-[#7C93B4] tabular-nums">
+              Bonus naik rank +{formatIDR(nextTarget.bonusCash)}
+            </p>
+          </div>
+        )}
       </section>
 
+      {/* ── Panel admin ────────────────────────────────────────── */}
       {isAdmin && (
-        <section className="rounded-[22px] border border-amber-400/50 bg-white p-5 dark:border-amber-500/40 dark:bg-slate-900">
-          <div className="flex items-center gap-2">
+        <section className="rounded-[24px] border border-amber-400/40 bg-[#FFFCF3] p-4 dark:border-amber-500/30 dark:bg-amber-500/[0.06]">
+          <div className="flex items-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-amber-500" />
-            <h2 className="font-display text-base font-bold">Panel Admin • Overlord</h2>
+            <h2 className="font-display text-[13px] font-bold text-[#17212B] dark:text-white">
+              Panel Admin · Overlord
+            </h2>
           </div>
-          <p className="mt-1 text-xs text-[#8B95A5]">
-            User dengan <strong>role = 'admin'</strong> atau email owner otomatis menjadi Admin rank <strong>Overlord</strong>. Tambah saldo tanpa batas atau kirim saldo ke user lain. Akun biasa tidak melihat panel ini.
+          <p className="mt-1 text-[11px] leading-relaxed text-[#8B7A55] dark:text-amber-200/70">
+            User dengan role admin otomatis menjadi Overlord. Tambah saldo tanpa batas atau kirim ke user
+            lain — akun biasa tidak melihat panel ini.
           </p>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <form onSubmit={handleAdminMint} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F3F5F9]/80 p-3.5 dark:bg-slate-800/70">
+          <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+            <form onSubmit={handleAdminMint} className="flex flex-wrap items-center gap-2">
               <input
                 type="number"
                 min={1}
                 value={mintAmount}
                 onChange={(e) => setMintAmount(Math.max(1, Number(e.target.value)))}
-                className="w-40 rounded-xl border border-[#E8EDF3] bg-white px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                className="min-w-0 flex-1 rounded-[12px] border border-[#E6EBF2] bg-white px-3 py-2 text-[11.5px] font-semibold tabular-nums outline-none transition focus:border-[#356DFF] dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-[#356DFF] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                className="rounded-[12px] bg-[#356DFF] px-3.5 py-2 text-[11.5px] font-bold text-white transition active:scale-95"
               >
-                Tambah Saldo Admin
+                Tambah Saldo
               </button>
             </form>
 
-            <form onSubmit={handleAdminSend} className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#F3F5F9]/80 p-3.5 dark:bg-slate-800/70">
+            <form onSubmit={handleAdminSend} className="flex flex-wrap items-center gap-2">
               <input
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
-                placeholder="Nama user tujuan"
-                className="w-36 rounded-xl border border-[#E8EDF3] bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                placeholder="Nama tujuan"
+                className="min-w-0 flex-1 rounded-[12px] border border-[#E6EBF2] bg-white px-3 py-2 text-[11.5px] outline-none transition focus:border-[#356DFF] dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
               />
               <input
                 type="number"
                 min={1}
                 value={sendAmount}
                 onChange={(e) => setSendAmount(Math.max(1, Number(e.target.value)))}
-                className="w-32 rounded-xl border border-[#E8EDF3] bg-white px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-900"
+                className="w-24 rounded-[12px] border border-[#E6EBF2] bg-white px-3 py-2 text-[11.5px] font-semibold tabular-nums outline-none transition focus:border-[#356DFF] dark:border-white/10 dark:bg-white/[0.06] dark:text-white"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-xl bg-[#172A3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                aria-label="Kirim saldo"
+                className="flex h-[34px] w-[34px] items-center justify-center rounded-[12px] bg-[#172A3A] text-white transition active:scale-90 dark:bg-[#356DFF]"
               >
                 <Send className="h-3.5 w-3.5" />
-                Kirim Saldo
               </button>
             </form>
           </div>
         </section>
       )}
 
-      <section className="rounded-[22px] border border-[#E8EDF3] bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="font-display text-sm font-bold">Tingkatan Rank &amp; Bonus Naik Rank</h2>
-        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {RANK_TIERS.map((tier) => (
-            <div
-              key={tier.level}
-              className="rounded-2xl border border-[#E8EDF3] bg-[#F3F5F9]/60 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-800/50 tabular-nums"
-            >
-              <span className={`inline-block rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${tier.badgeStyle}`}>
-                {tier.name}
+      {/* ── Podium ─────────────────────────────────────────────── */}
+      <section className="grid gap-2.5 sm:grid-cols-3">
+        {topThree.map((trader, idx) => (
+          <div
+            key={trader.id}
+            className={`rise relative overflow-hidden ${CARD} p-4 ${
+              idx === 0 ? 'sm:-mt-1 sm:border-[#F5C042]/40' : ''
+            }`}
+            style={{ ['--i' as string]: idx }}
+          >
+            {idx === 0 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full bg-amber-400/15 blur-2xl"
+              />
+            )}
+            <div className="relative flex items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-br px-2 py-1 text-[9.5px] font-bold uppercase tracking-[0.1em] text-white ${MEDAL_TONE[idx]}`}
+              >
+                {idx === 0 ? <Crown className="h-2.5 w-2.5" /> : <Medal className="h-2.5 w-2.5" />}
+                #{idx + 1}
               </span>
-              <p className="mt-2 text-[11px] text-[#8B95A5]">Profit: {formatIDR(tier.minProfit)}</p>
-              <p className="mt-0.5 font-bold text-[#16B981]">Bonus: +{formatIDR(tier.bonusCash)}</p>
+              <span className="text-[10px] font-medium text-[#5F6B7C] dark:text-[#93A1B5] tabular-nums">
+                {trader.tradesCount} jual
+              </span>
             </div>
-          ))}
-        </div>
-      </section>
 
-      <section className="grid gap-3.5 sm:grid-cols-3">
-        {topThree.map((trader, idx) => {
-          const rank = idx + 1;
-          return (
-            <div
-              key={trader.id}
-              className="rounded-[22px] border border-[#E8EDF3] bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#172A3A] px-2.5 py-1 text-[11px] font-bold text-white">
-                  <Medal className="h-3 w-3 text-amber-400" />
-                  Rank #{rank}
-                </span>
-                <span className="text-[11px] font-medium text-[#8B95A5]">{trader.tradesCount} jual</span>
+            <div className="relative mt-3 flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-[#172A3A] text-[10.5px] font-bold text-white dark:bg-white/10">
+                {trader.initials}
               </div>
-              <div className="mt-4 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#356DFF] text-xs font-bold text-white">
-                  {trader.initials}
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold">{trader.name}</p>
-                  <p className="truncate text-[11px] text-[#8B95A5]">{trader.badge}</p>
-                </div>
-              </div>
-              <div className="mt-4 border-t border-[#E8EDF3] pt-3 dark:border-slate-800 tabular-nums">
-                <p className="text-[10px] text-[#8B95A5]">Keuntungan Bersih</p>
-                <p className={`${trader.profit >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'} font-display text-lg font-bold`}>
-                  {trader.profit >= 0 ? '+' : ''}
-                  {formatIDR(trader.profit)}
+              <div className="min-w-0">
+                <p className="truncate text-[12.5px] font-bold text-[#17212B] dark:text-white">
+                  {trader.name}
                 </p>
+                <p className="truncate text-[10.5px] text-[#5F6B7C] dark:text-[#93A1B5]">{trader.badge}</p>
               </div>
             </div>
-          );
-        })}
+
+            <div className="relative mt-3 border-t border-[#EDF1F6] pt-2.5 dark:border-white/8">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.1em] text-[#5F6B7C] dark:text-[#93A1B5]">
+                Keuntungan bersih
+              </p>
+              <p
+                className={`font-display text-[15px] font-bold tabular-nums ${
+                  pnlTextClass(trader.profit)
+                }`}
+              >
+                {trader.profit >= 0 ? '+' : ''}
+                {formatIDR(trader.profit)}
+              </p>
+            </div>
+          </div>
+        ))}
       </section>
 
-      <section className="rounded-[22px] border border-[#E8EDF3] bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-base font-bold">Klasemen Lengkap Trader</h2>
-          <span className="inline-flex items-center gap-1 text-xs text-[#8B95A5]">
-            <Flame className="h-3.5 w-3.5 text-amber-500" /> Diurutkan berdasarkan Realized P/L
+      {/* ── Klasemen lengkap ───────────────────────────────────── */}
+      <section className={`${CARD} overflow-hidden`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDF1F6] px-4 py-3 dark:border-white/8">
+          <h2 className="font-display text-[13px] font-bold text-[#17212B] dark:text-white">
+            Klasemen Lengkap
+          </h2>
+          <span className="inline-flex items-center gap-1 text-[10px] text-[#5F6B7C] dark:text-[#93A1B5]">
+            <Flame className="h-3 w-3 text-amber-500" />
+            Realized P/L
           </span>
         </div>
-        <div className="divide-y divide-[#E8EDF3] dark:divide-slate-800">
-          {rankings.map((trader, idx) => (
+
+        <div className="divide-y divide-[#F1F4F8] dark:divide-white/[0.06]">
+          {rankings.map((trader, idx) => {
+            const isMe = trader.isCurrentUser;
+            return (
+              <div
+                key={trader.id}
+                className={`flex items-center justify-between gap-2 px-3 py-2.5 transition-colors duration-200 ${
+                  isMe
+                    ? 'bg-[#F5F9FF] dark:bg-blue-500/[0.08]'
+                    : 'hover:bg-[#FAFBFD] dark:hover:bg-white/[0.03]'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={`w-5 shrink-0 text-center font-display text-[11.5px] font-bold tabular-nums ${
+                      idx < 3 ? 'text-[#C98A16]' : 'text-[#B4BECD]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[11px] bg-[#172A3A] text-[10px] font-bold text-white dark:bg-white/10">
+                    {trader.initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 truncate text-[12px] font-bold text-[#17212B] dark:text-white">
+                      <span className="truncate">{trader.name}</span>
+                      {isMe && (
+                        <span className="shrink-0 rounded bg-[#356DFF] px-1 py-px text-[8.5px] font-bold uppercase tracking-wide text-white">
+                          Kamu
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-[10px] text-[#5F6B7C] dark:text-[#93A1B5]">
+                      {trader.badge} · WR {trader.winRate}%
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1 tabular-nums">
+                  {trader.profit >= 0 ? (
+                    <TrendingUp className="h-3.5 w-3.5 text-[#0A7F58] dark:text-[#4BE0A8]" />
+                  ) : (
+                    <TrendingDown className="h-3.5 w-3.5 text-[#C9304A] dark:text-[#FF8AA0]" />
+                  )}
+                  <span
+                    className={`font-display text-[12px] font-bold ${
+                      pnlTextClass(trader.profit)
+                    }`}
+                  >
+                    {trader.profit >= 0 ? '+' : ''}
+                    {formatIDR(trader.profit)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ── Tier rank ──────────────────────────────────────────── */}
+      <section className={`${CARD} p-4`}>
+        <h2 className="font-display text-[13px] font-bold text-[#17212B] dark:text-white">
+          Tingkatan Rank &amp; Bonus
+        </h2>
+        <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {RANK_TIERS.map((tier, i) => (
             <div
-              key={trader.id}
-              className={`${
-                trader.isCurrentUser ? 'bg-[#EAF1FF]/70 dark:bg-blue-950/30' : ''
-              } flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-3.5 text-xs tabular-nums`}
+              key={tier.level}
+              className="rise rounded-[16px] border border-[#EDF1F6] bg-[#FAFBFD] p-3 tabular-nums dark:border-white/8 dark:bg-white/[0.03]"
+              style={{ ['--i' as string]: Math.min(i, 6) }}
             >
-              <div className="flex items-center gap-3">
-                <span className="w-6 font-display text-sm font-bold text-[#8B95A5]">#{idx + 1}</span>
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#172A3A] text-xs font-bold text-white">
-                  {trader.initials}
-                </div>
-                <div>
-                  <p className="font-bold text-sm">
-                    {trader.name}{' '}
-                    {trader.isCurrentUser && (
-                      <span className="ml-1 rounded-md bg-[#356DFF] px-1.5 py-0.5 text-[10px] text-white">
-                        Kamu
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-[11px] text-[#8B95A5]">
-                    {trader.badge} • {trader.tradesCount} jual • Win Rate {trader.winRate}%
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 text-right">
-                <TrendingUp className={`h-4 w-4 ${trader.profit >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'}`} />
-                <span className={`${trader.profit >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'} font-display text-sm font-bold`}>
-                  {trader.profit >= 0 ? '+' : ''}
-                  {formatIDR(trader.profit)}
-                </span>
-              </div>
+              <span className={`inline-block rounded-md px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${tier.badgeStyle}`}>
+                {tier.name}
+              </span>
+              <p className="mt-2 text-[10px] text-[#5F6B7C] dark:text-[#93A1B5]">Profit {formatIDR(tier.minProfit)}</p>
+              <p className="mt-0.5 text-[11.5px] font-bold text-[#0A7F58] dark:text-[#4BE0A8]">
+                +{formatIDR(tier.bonusCash)}
+              </p>
             </div>
           ))}
         </div>

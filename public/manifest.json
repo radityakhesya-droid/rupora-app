@@ -3,11 +3,19 @@
   "short_name": "RUPORA",
   "description": "See the market. Understand your moves.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#F3F5F9",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0E1621",
   "theme_color": "#356DFF",
   "orientation": "portrait-primary",
+  "categories": ["finance", "productivity"],
+  "lang": "id",
+  "dir": "ltr",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "/icons/rupora-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/rupora-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon-maskable-180.png", "sizes": "180x180", "type": "image/png", "purpose": "maskable" }
   ]
 }

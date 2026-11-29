@@ -1,8 +1,17 @@
 // RUPORA service worker — network-first, cache only as an offline fallback.
-// v3: every activation drops older cache versions so a phone never serves a
-// stale build after a deploy.
-const CACHE_NAME = 'rupora-v3';
-const APP_SHELL = ['/', '/manifest.json'];
+// v5: brand icon/logo assets (incl. the compact in-app lockup) ship in the shell;
+// the version bump evicts older caches so a returning PWA user gets the new
+// splash + icons on next load.
+const CACHE_NAME = 'rupora-v5';
+const APP_SHELL = [
+  '/',
+  '/manifest.json',
+  '/icons/rupora-icon.png',
+  '/icon-192.png',
+  '/apple-touch-icon.png',
+  '/images/rupora-logo.png',
+  '/images/rupora-logo-compact.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

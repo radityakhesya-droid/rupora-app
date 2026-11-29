@@ -1,12 +1,26 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronLeft, Bookmark } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Bookmark, ChevronLeft, Loader2, Send, Sparkles } from 'lucide-react';
 import { useRupora } from '@/context/RuporaContext';
-import { formatIDR, formatNumberID, formatPct } from '@/utils/formatters';
+import { formatIDR, formatNumberID, formatPct, pnlPillClass, tickerBadge } from '@/utils/formatters';
 
 const RANGES = ['1D', '1W', '1M', '3M', '6M', '1Y', 'ALL'];
 const TABS = ['Overview', 'News', 'Fundamentals', 'Statistics'] as const;
+
+const CARD =
+  'rounded-[24px] border border-[#E6EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.03)] dark:border-white/10 dark:bg-[#17232F] dark:shadow-[0_1px_2px_rgba(0,0,0,0.4),0_10px_28px_-18px_rgba(0,0,0,0.9)]';
+
+function StatCell({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+  return (
+    <div className="rounded-[16px] bg-[#F6F8FC] p-3.5 transition-colors duration-200 hover:bg-[#F1F4FA] dark:bg-white/[0.04] dark:hover:bg-white/[0.06]">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#5F6B7C] dark:text-[#93A1B5]">{label}</p>
+      <p className={`mt-1 truncate text-[13px] font-bold tabular-nums ${tone ?? 'text-[#17212B] dark:text-white'}`}>
+        {value}
+      </p>
+    </div>
+  );
+}
 
 export function StockDetailView() {
   const {
@@ -45,9 +59,7 @@ export function StockDetailView() {
 
   const rawSeries = asset.history[range] || asset.history['1D'];
   const series =
-    rawSeries.length >= 2
-      ? rawSeries
-      : [Math.round(asset.price * 0.99), asset.price];
+    rawSeries.length >= 2 ? rawSeries : [Math.round(asset.price * 0.99), asset.price];
 
   const rawMin = Math.min(...series);
   const rawMax = Math.max(...series);
@@ -147,26 +159,33 @@ export function StockDetailView() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="page-enter space-y-4">
+      {/* ── Bar aksi atas ──────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           onClick={() => setActivePage('market')}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#E8EDF3] bg-white px-4 py-2 text-xs font-semibold text-[#17212B] shadow-2xs hover:bg-[#F3F5F9] dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+          className="group inline-flex items-center gap-1 rounded-full border border-[#E6EBF2] bg-white py-2 pl-2.5 pr-4 text-[12px] font-semibold text-[#17212B] shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-[transform,background-color,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#C9D6EA] hover:bg-[#FAFBFD] active:scale-95 dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          Kembali ke Market
+          <ChevronLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
+          Market
         </button>
+
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-[#EAF1FF] px-3.5 py-1.5 text-[11px] font-bold tracking-wider text-[#356DFF] uppercase">
-            LIVE MARKET
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF1FF] px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#356DFF] dark:bg-blue-500/15">
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#356DFF] opacity-70" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#356DFF]" />
+            </span>
+            Live
           </span>
           <button
             onClick={() => toggleWatchlist(asset.ticker)}
-            className={`${
+            aria-pressed={isSaved}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[11.5px] font-semibold transition-[transform,background-color,border-color,color] duration-200 active:scale-95 ${
               isSaved
-                ? 'border-[#356DFF] bg-[#EAF1FF] text-[#356DFF]'
-                : 'border-[#E8EDF3] bg-white text-[#17212B] dark:border-slate-800 dark:bg-slate-900 dark:text-white'
-            } inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-semibold transition`}
+                ? 'border-[#356DFF] bg-[#EAF1FF] text-[#356DFF] dark:bg-blue-500/15'
+                : 'border-[#E6EBF2] bg-white text-[#5C6878] hover:border-[#C9D6EA] dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
+            }`}
           >
             <Bookmark className="h-3.5 w-3.5" fill={isSaved ? 'currentColor' : 'none'} />
             {isSaved ? 'Dipantau' : 'Pantau'}
@@ -174,174 +193,169 @@ export function StockDetailView() {
         </div>
       </div>
 
-      <section className="rounded-[24px] border border-[#E8EDF3] bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+      {/* ── Kartu utama harga + chart ──────────────────────────── */}
+      <section className={`${CARD} overflow-hidden p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-sm font-bold text-white"
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[15px] font-bold text-white ring-1 ring-inset ring-black/10 ${tickerBadge(asset.ticker).className}`}
               style={{ backgroundColor: asset.color }}
             >
-              {asset.ticker.slice(0, 4)}
+              {tickerBadge(asset.ticker).label}
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#17212B] dark:text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h1 className="truncate font-display text-[17px] font-bold tracking-[-0.02em] text-[#17212B] sm:text-[19px] dark:text-white">
                   {asset.name}
                 </h1>
-                <span className="rounded-lg bg-[#F3F5F9] px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#8B95A5] uppercase dark:bg-slate-800">
+                <span className="rounded-md bg-[#F3F5F9] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#5F6B7C] dark:text-[#93A1B5] dark:bg-white/[0.07]">
                   {asset.exchange}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-[#8B95A5]">
-                {asset.ticker} • Sektor {asset.category} • Dimiliki:{' '}
-                <strong className="text-[#17212B] dark:text-white tabular-nums">
-                  {ownedQty.toLocaleString('id-ID')} unit
-                </strong>
+              <p className="mt-0.5 truncate text-[11px] text-[#5F6B7C] dark:text-[#93A1B5]">
+                {asset.ticker} · {asset.category} · Dimiliki{' '}
+                <strong className="font-semibold text-[#17212B] tabular-nums dark:text-white">
+                  {ownedQty.toLocaleString('id-ID')}
+                </strong>{' '}
+                unit
               </p>
             </div>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5F6B7C] dark:text-[#93A1B5]">
+              Harga pasar terkini
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-2 tabular-nums">
+              <span className="font-display text-[clamp(1.6rem,7vw,2.25rem)] font-bold leading-none tracking-[-0.03em] text-[#17212B] dark:text-white">
+                {formatNumberID(asset.price)}
+              </span>
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${
+                  pnlPillClass(diff)
+                }`}
+              >
+                {diff === 0 ? null : isPos ? (
+                  <ArrowUpRight className="h-3 w-3" />
+                ) : (
+                  <ArrowDownRight className="h-3 w-3" />
+                )}
+                {diff > 0 ? '+' : ''}
+                {formatNumberID(diff)} · {formatPct(pct)}
+              </span>
+            </div>
+            <p className="mt-1 text-[10.5px] text-[#5F6B7C] dark:text-[#93A1B5] tabular-nums">
+              Rentang hari ini {formatIDR(rawMin)} – {formatIDR(rawMax)}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setOrderSide('BUY')}
-              className="rounded-full bg-[#356DFF] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+              className="rounded-[13px] bg-[#356DFF] px-4 py-2.5 text-[12px] font-bold text-white shadow-[0_10px_24px_-14px_rgba(53,109,255,0.95)] transition-[transform,background-color,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2558E8] active:scale-[0.97]"
             >
-              Beli Aset
+              Beli
             </button>
             <button
               onClick={openSellForm}
-              className="rounded-full border border-[#E8EDF3] bg-white px-5 py-2.5 text-xs font-semibold text-[#17212B] hover:bg-[#F3F5F9] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              className="rounded-[13px] border border-[#E6EBF2] bg-white px-4 py-2.5 text-[12px] font-bold text-[#17212B] transition-[transform,background-color,border-color] duration-200 hover:border-[#C9D6EA] hover:bg-[#FAFBFD] active:scale-[0.97] dark:border-white/10 dark:bg-white/[0.04] dark:text-white"
             >
-              Jual Aset
+              Jual
             </button>
             {ownedQty > 0 && (
               <button
                 type="button"
                 onClick={handleSellAllDirect}
-                className="rounded-full bg-[#F05A72] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-600 tabular-nums"
+                className="rounded-[13px] bg-[#F05A72]/10 px-3.5 py-2.5 text-[12px] font-bold tabular-nums text-[#C9304A] dark:text-[#FF8AA0] transition-[transform,background-color] duration-200 hover:bg-[#F05A72]/16 active:scale-[0.97]"
               >
-                Jual Semua ({ownedQty.toLocaleString('id-ID')})
+                Jual semua
               </button>
             )}
           </div>
         </div>
 
+        {/* Form order */}
         {orderSide && (
           <form
             onSubmit={handleExec}
-            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#356DFF]/30 bg-[#EAF1FF]/60 p-4 dark:bg-blue-950/30"
+            className="rise mt-4 rounded-[18px] border border-[#356DFF]/25 bg-[#F5F9FF] p-3.5 dark:border-blue-500/25 dark:bg-blue-500/[0.07]"
           >
-            <div className="text-xs">
-              <p className="font-bold text-[#17212B] dark:text-white">
-                {orderSide === 'BUY' ? 'Beli Aset' : 'Jual Aset'} {asset.ticker}
-                {orderSide === 'SELL' && (
-                  <span className="ml-2 font-normal text-[#8B95A5] tabular-nums">
-                    (Tersedia: {ownedQty.toLocaleString('id-ID')} unit)
-                  </span>
-                )}
-              </p>
-              <p className="text-[#8B95A5]">
-                Estimasi total: <strong className="text-[#356DFF]">{formatIDR(asset.price * qty)}</strong>
-              </p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                <span className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-[#17212B] dark:bg-slate-800 dark:text-white">
-                  Saldo Tersedia: {formatIDR(cashBalance)}
-                </span>
-                {orderSide === 'BUY' ? (
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      cashBalance - asset.price * qty >= 0 ? 'text-[#16B981]' : 'text-[#F05A72]'
-                    }`}
-                  >
-                    Sisa saldo setelah beli: {formatIDR(Math.max(0, cashBalance - asset.price * qty))}
-                    {cashBalance - asset.price * qty < 0 && ' (saldo tidak cukup)'}
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-semibold text-[#16B981]">
-                    Saldo setelah jual: {formatIDR(cashBalance + asset.price * qty)}
-                  </span>
-                )}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 text-[11.5px]">
+                <p className="font-bold text-[#17212B] dark:text-white">
+                  {orderSide === 'BUY' ? 'Beli' : 'Jual'} {asset.ticker}
+                  {orderSide === 'SELL' && (
+                    <span className="ml-1.5 font-normal text-[#5F6B7C] dark:text-[#93A1B5] tabular-nums">
+                      (tersedia {ownedQty.toLocaleString('id-ID')})
+                    </span>
+                  )}
+                </p>
+                <p className="mt-0.5 text-[#5F6B7C] dark:text-[#93A1B5] tabular-nums">
+                  Estimasi{' '}
+                  <strong className="font-semibold text-[#356DFF]">{formatIDR(asset.price * qty)}</strong>
+                </p>
+                <p
+                  className={`mt-1 font-semibold tabular-nums ${
+                    orderSide === 'BUY' && cashBalance - asset.price * qty < 0
+                      ? 'text-[#C9304A] dark:text-[#FF8AA0]'
+                      : 'text-[#0A7F58] dark:text-[#4BE0A8]'
+                  }`}
+                >
+                  {orderSide === 'BUY'
+                    ? `Sisa kas ${formatIDR(Math.max(0, cashBalance - asset.price * qty))}${
+                        cashBalance - asset.price * qty < 0 ? ' — saldo tidak cukup' : ''
+                      }`
+                    : `Kas setelah jual ${formatIDR(cashBalance + asset.price * qty)}`}
+                </p>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {orderSide === 'SELL' && ownedQty > 0 && (
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {orderSide === 'SELL' && ownedQty > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setQty(ownedQty)}
+                    className="rounded-[11px] border border-[#F05A72]/35 bg-white px-2.5 py-2 text-[11px] font-bold tabular-nums text-[#C9304A] dark:text-[#FF8AA0] transition active:scale-95 dark:bg-white/5"
+                  >
+                    Semua
+                  </button>
+                )}
+                <div className="flex items-center gap-1 rounded-[11px] border border-[#E6EBF2] bg-white px-2.5 py-1.5 transition focus-within:border-[#356DFF] dark:border-white/10 dark:bg-white/[0.06]">
+                  <label htmlFor="order-qty" className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#5F6B7C] dark:text-[#93A1B5]">
+                    Unit
+                  </label>
+                  <input
+                    id="order-qty"
+                    type="number"
+                    min={1}
+                    max={orderSide === 'SELL' && ownedQty > 0 ? ownedQty : undefined}
+                    value={qty}
+                    onChange={(e) => setQty(Math.max(1, Number(e.target.value)))}
+                    className="w-14 bg-transparent text-right text-[11.5px] font-bold tabular-nums text-[#17212B] outline-none dark:text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-[11px] bg-[#356DFF] px-3.5 py-2 text-[11.5px] font-bold text-white transition active:scale-95"
+                >
+                  Konfirmasi
+                </button>
                 <button
                   type="button"
-                  onClick={() => setQty(ownedQty)}
-                  className="rounded-xl border border-[#F05A72]/40 bg-white px-3 py-2 text-xs font-semibold text-[#F05A72] hover:bg-rose-50 dark:bg-slate-800 tabular-nums"
+                  onClick={() => setOrderSide(null)}
+                  className="rounded-[11px] px-2.5 py-2 text-[11.5px] font-semibold text-[#5F6B7C] dark:text-[#93A1B5] transition hover:text-[#5C6878] active:scale-95"
                 >
-                  Semua ({ownedQty.toLocaleString('id-ID')})
+                  Batal
                 </button>
-              )}
-              <input
-                type="number"
-                min={1}
-                max={orderSide === 'SELL' && ownedQty > 0 ? ownedQty : undefined}
-                value={qty}
-                onChange={(e) => setQty(Math.max(1, Number(e.target.value)))}
-                className="w-28 rounded-xl border border-[#E8EDF3] bg-white px-3 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-[#356DFF] px-4 py-2 text-xs font-semibold text-white"
-              >
-                Konfirmasi
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrderSide(null)}
-                className="rounded-xl px-3 py-2 text-xs font-medium text-[#8B95A5]"
-              >
-                Batal
-              </button>
+              </div>
             </div>
           </form>
         )}
 
-        <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold tracking-wider text-[#8B95A5] uppercase">
-              HARGA PASAR TERKINI
-            </p>
-            <div className="mt-1 flex items-baseline gap-3 tabular-nums">
-              <span className="font-display text-3xl sm:text-4xl font-bold text-[#17212B] dark:text-white">
-                {formatNumberID(asset.price)}
-              </span>
-              <span className={`${isPos ? 'text-[#16B981]' : 'text-[#F05A72]'} text-xs font-bold`}>
-                {isPos ? '▲' : '▼'} {isPos ? '+' : ''}
-                {formatNumberID(diff)} ({formatPct(pct)})
-              </span>
-            </div>
-          </div>
-          <p className="text-xs text-[#8B95A5] tabular-nums">
-            Rentang Hari Ini:{' '}
-            <strong className="text-[#17212B] dark:text-white">
-              {formatIDR(rawMin)} – {formatIDR(rawMax)}
-            </strong>
-          </p>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#8B95A5]">
-          <div className="flex flex-wrap items-center gap-3">
-            <span>
-              Rentang: <strong className="text-[#17212B] dark:text-white">{range}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#16B981]" />
-              Beli: <strong className="text-[#16B981]">{lastBuy ? formatIDR(lastBuy.price) : '-'}</strong>
-            </span>
-            <span className="inline-flex items-center gap-1.5 tabular-nums">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#F05A72]" />
-              Jual: <strong className="text-[#F05A72]">{lastSell ? formatIDR(lastSell.price) : '-'}</strong>
-            </span>
-          </div>
-          <span className="tabular-nums">
-            Titik dipilih: <strong className="text-[#356DFF]">{formatIDR(activePrice)}</strong>
-          </span>
-        </div>
-
+        {/* Chart */}
         <div
-          className="relative mt-3 w-full cursor-crosshair select-none"
+          className="relative mt-4 w-full cursor-crosshair select-none"
           onMouseLeave={() => {
             setHoverIdx(null);
             setHoveredTradeId(null);
@@ -359,31 +373,35 @@ export function StockDetailView() {
                 top: `${tooltipTopPct}%`,
                 transform: `translate(${tooltipTranslateX}, ${tooltipTranslateY})`,
               }}
-              className="pointer-events-none absolute z-10 whitespace-nowrap rounded-xl border border-[#356DFF]/25 bg-[#172A3A] px-3 py-1.5 text-white shadow-md tabular-nums"
+              className="pointer-events-none absolute z-10 whitespace-nowrap rounded-xl border border-white/10 bg-[#172A3A] px-2.5 py-1.5 text-white shadow-[0_12px_28px_-14px_rgba(8,15,28,0.7)] tabular-nums"
             >
               {activeTrade ? (
                 <>
-                  <p className={`text-[10px] font-bold ${activeTrade.side === 'BUY' ? 'text-[#16B981]' : 'text-[#F05A72]'}`}>
-                    Titik {activeTrade.side === 'BUY' ? 'BELI' : 'JUAL'} • {activeTrade.time}
+                  <p
+                    className={`text-[9.5px] font-bold uppercase tracking-[0.1em] ${
+                      activeTrade.side === 'BUY' ? 'text-[#4BE0A8]' : 'text-[#FF9AAA]'
+                    }`}
+                  >
+                    {activeTrade.side === 'BUY' ? 'Beli' : 'Jual'} · {activeTrade.time}
                   </p>
-                  <p className="text-xs font-bold text-white">
+                  <p className="text-[11.5px] font-bold">
                     {formatIDR(activeTrade.price)} ({activeTrade.quantity.toLocaleString('id-ID')} unit)
                   </p>
                 </>
               ) : (
                 <>
-                  <p className="text-[10px] font-medium text-slate-300">Harga Pasar • {range}</p>
-                  <p className="text-xs font-bold text-white">{formatIDR(activePrice)}</p>
+                  <p className="text-[9.5px] font-medium text-slate-400">Harga · {range}</p>
+                  <p className="text-[11.5px] font-bold">{formatIDR(activePrice)}</p>
                 </>
               )}
             </div>
           )}
 
-          <svg viewBox={`0 0 ${W} ${H}`} className="h-56 w-full overflow-visible">
+          <svg viewBox={`0 0 ${W} ${H}`} className="h-44 w-full overflow-visible sm:h-56">
             <defs>
               <linearGradient id="ruporaAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#356DFF" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#356DFF" stopOpacity="0.0" />
+                <stop offset="0%" stopColor="#356DFF" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#356DFF" stopOpacity="0" />
               </linearGradient>
             </defs>
             {[0.2, 0.4, 0.6, 0.8].map((g) => (
@@ -393,8 +411,9 @@ export function StockDetailView() {
                 y1={H * g}
                 x2={W}
                 y2={H * g}
-                stroke="#E8EDF3"
-                strokeDasharray="4 4"
+                stroke="currentColor"
+                className="text-[#E6EBF2] dark:text-white/8"
+                strokeDasharray="3 5"
                 strokeWidth="1"
               />
             ))}
@@ -403,7 +422,7 @@ export function StockDetailView() {
               d={linePath}
               fill="none"
               stroke="#356DFF"
-              strokeWidth="2.6"
+              strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -416,10 +435,11 @@ export function StockDetailView() {
                   x2={curPt.x}
                   y2={H}
                   stroke="#356DFF"
-                  strokeDasharray="3 3"
-                  strokeWidth="1.2"
+                  strokeDasharray="3 4"
+                  strokeWidth="1"
+                  strokeOpacity="0.5"
                 />
-                <circle cx={curPt.x} cy={curPt.y} r="4.5" fill="#FFFFFF" stroke="#356DFF" strokeWidth="2.5" />
+                <circle cx={curPt.x} cy={curPt.y} r="4" fill="#FFFFFF" stroke="#356DFF" strokeWidth="2.5" />
               </>
             )}
 
@@ -441,163 +461,184 @@ export function StockDetailView() {
                     cy={mp.y}
                     r={hoveredTradeId === mp.id ? 8.5 : 6.5}
                     fill={strokeCol}
-                    fillOpacity="0.22"
+                    fillOpacity="0.2"
+                    className="transition-all duration-200"
                   />
-                  <circle
-                    cx={mp.x}
-                    cy={mp.y}
-                    r="4.5"
-                    fill="#FFFFFF"
-                    stroke={strokeCol}
-                    strokeWidth="2.6"
-                  />
+                  <circle cx={mp.x} cy={mp.y} r="4" fill="#FFFFFF" stroke={strokeCol} strokeWidth="2.4" />
                 </g>
               );
             })}
           </svg>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              onClick={() => {
-                setRange(r);
-                setHoverIdx(null);
-              }}
-              className={`${
-                range === r
-                  ? 'bg-[#356DFF] text-white shadow-xs'
-                  : 'text-[#8B95A5] hover:bg-[#F3F5F9] hover:text-[#17212B] dark:hover:bg-slate-800'
-              } rounded-xl px-3.5 py-1.5 text-xs font-bold transition`}
-            >
-              {r}
-            </button>
-          ))}
+        {/* Rentang */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-0.5 rounded-[12px] bg-[#F3F5F9] p-0.5 dark:bg-white/[0.05]">
+            {RANGES.map((r) => (
+              <button
+                key={r}
+                onClick={() => {
+                  setRange(r);
+                  setHoverIdx(null);
+                }}
+                className={`rounded-[10px] px-2.5 py-1.5 text-[11px] font-bold transition-[background-color,color,box-shadow] duration-200 ${
+                  range === r
+                    ? 'bg-white text-[#17212B] shadow-[0_1px_3px_rgba(16,24,40,0.1)] dark:bg-white/15 dark:text-white'
+                    : 'text-[#5F6B7C] dark:text-[#93A1B5] hover:text-[#5C6878]'
+                }`}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3 text-[10.5px] text-[#5F6B7C] dark:text-[#93A1B5] tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#16B981]" />
+              <span>Beli</span>
+              <span className="font-semibold text-[#17212B] dark:text-white">
+                {lastBuy ? formatIDR(lastBuy.price) : '—'}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#F05A72]" />
+              <span>Jual</span>
+              <span className="font-semibold text-[#17212B] dark:text-white">
+                {lastSell ? formatIDR(lastSell.price) : '—'}
+              </span>
+            </span>
+          </div>
         </div>
       </section>
 
-      <section className="rounded-[24px] border border-[#E8EDF3] bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* ── Tabs data ──────────────────────────────────────────── */}
+      <section className={`${CARD} p-4 sm:p-5`}>
+        <div className="flex gap-1 overflow-x-auto border-b border-[#EDF1F6] pb-2 no-scrollbar dark:border-white/8">
           {TABS.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`${
+              className={`relative shrink-0 rounded-[10px] px-3 py-1.5 text-[11.5px] font-bold transition-[background-color,color] duration-200 ${
                 activeTab === tab
-                  ? 'bg-[#172A3A] text-white dark:bg-blue-600'
-                  : 'text-[#8B95A5] hover:bg-[#F3F5F9] hover:text-[#17212B] dark:hover:bg-slate-800'
-              } rounded-xl px-4 py-2 text-xs font-semibold transition`}
+                  ? 'bg-[#172A3A] text-white dark:bg-[#356DFF] dark:text-white'
+                  : 'text-[#5F6B7C] dark:text-[#93A1B5] hover:bg-[#F5F7FA] hover:text-[#5C6878] dark:hover:bg-white/[0.06]'
+              }`}
             >
               {tab}
             </button>
           ))}
         </div>
 
-        {activeTab === 'Overview' && (
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">Kapitalisasi Pasar</p>
-              <p className="mt-1 text-sm font-bold tabular-nums">{asset.marketCap}</p>
+        <div key={activeTab} className="page-enter">
+          {activeTab === 'Overview' && (
+            <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+              <StatCell label="Kap. Pasar" value={asset.marketCap} />
+              <StatCell label="P/E" value={asset.peRatio} />
+              <StatCell label="P/B" value={asset.pbRatio} />
+              <StatCell label="Dividen" value={asset.divYield} tone="text-[#0A7F58] dark:text-[#4BE0A8]" />
+              <StatCell label="Volume" value={asset.volume} />
+              <StatCell
+                label="High / Low"
+                value={`${formatIDR(asset.high52w)} / ${formatIDR(asset.low52w)}`}
+              />
             </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">P/E Ratio</p>
-              <p className="mt-1 text-sm font-bold tabular-nums">{asset.peRatio}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">P/B Ratio</p>
-              <p className="mt-1 text-sm font-bold tabular-nums">{asset.pbRatio}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">Dividend Yield</p>
-              <p className="mt-1 text-sm font-bold text-[#16B981] tabular-nums">{asset.divYield}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">Volume Transaksi</p>
-              <p className="mt-1 text-sm font-bold tabular-nums">{asset.volume}</p>
-            </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[11px] text-[#8B95A5]">High / Low</p>
-              <p className="mt-1 text-sm font-bold tabular-nums">
-                {formatIDR(asset.high52w)} / {formatIDR(asset.low52w)}
-              </p>
-            </div>
-          </div>
-        )}
+          )}
 
-        {activeTab === 'News' && (
-          <div className="mt-5 space-y-3 text-xs">
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="font-bold">Pergerakan {asset.ticker} menjaga momentum akumulasi sesi ini</p>
-              <p className="mt-1 text-[#8B95A5]">Ringkasan Sentimen Pasar Terkini • Hari ini</p>
+          {activeTab === 'News' && (
+            <div className="mt-3.5">
+              <article className="rounded-[16px] bg-[#F6F8FC] p-3.5 dark:bg-white/[0.04]">
+                <p className="text-[12.5px] font-bold text-[#17212B] dark:text-white">
+                  Pergerakan {asset.ticker} menjaga momentum akumulasi sesi ini
+                </p>
+                <p className="mt-1 text-[11px] text-[#5F6B7C] dark:text-[#93A1B5]">
+                  Ringkasan Sentimen Pasar Terkini · Hari ini
+                </p>
+              </article>
             </div>
-          </div>
-        )}
+          )}
 
-        {activeTab === 'Fundamentals' && (
-          <p className="mt-5 text-xs leading-relaxed text-[#8B95A5]">{asset.description}</p>
-        )}
+          {activeTab === 'Fundamentals' && (
+            <p className="mt-3.5 text-[12px] leading-relaxed text-[#5C6878] dark:text-slate-300">
+              {asset.description}
+            </p>
+          )}
 
-        {activeTab === 'Statistics' && (
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 text-xs">
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[#8B95A5]">Penutupan Sebelumnya</p>
-              <p className="mt-1 font-bold tabular-nums">{formatIDR(asset.prevClose)}</p>
+          {activeTab === 'Statistics' && (
+            <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
+              <StatCell label="Penutupan Sebelumnya" value={formatIDR(asset.prevClose)} />
+              <StatCell
+                label="Rentang 52 Minggu"
+                value={`${formatIDR(asset.low52w)} – ${formatIDR(asset.high52w)}`}
+              />
             </div>
-            <div className="rounded-2xl bg-[#F3F5F9]/80 p-4 dark:bg-slate-800/70">
-              <p className="text-[#8B95A5]">Rentang 52 Minggu</p>
-              <p className="mt-1 font-bold tabular-nums">
-                {formatIDR(asset.low52w)} – {formatIDR(asset.high52w)}
-              </p>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
-      <section className="rounded-[24px] border border-[#E8EDF3] bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-base font-bold">RUPORA AI Analyst</h2>
-            <p className="text-xs text-[#8B95A5]">
-              Evaluasi pergerakan harga, posisi kepemilikan, dan risiko investasi untuk {asset.ticker}
-            </p>
+      {/* ── AI Analyst ─────────────────────────────────────────── */}
+      <section className="relative overflow-hidden rounded-[24px] bg-[#0B1220] p-4 text-white sm:p-5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(80% 70% at 8% 0%, rgba(53,109,255,0.3) 0%, transparent 60%), radial-gradient(60% 60% at 95% 100%, rgba(79,195,255,0.12) 0%, transparent 65%)',
+          }}
+        />
+        <div className="relative">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold tracking-[-0.01em]">
+                <Sparkles className="h-3.5 w-3.5 text-[#7FA8FF]" />
+                RUPORA AI Analyst
+              </h2>
+              <p className="mt-0.5 max-w-md text-[11px] leading-relaxed text-[#8FA6C9]">
+                Evaluasi pergerakan harga, posisi kepemilikan, dan risiko {asset.ticker}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleAskAi(
+                  'Analisis kondisi aset ini, posisi portofolio saya, dan hal yang perlu diperhatikan.'
+                )
+              }
+              disabled={aiLoading}
+              className="inline-flex items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-2 text-[11.5px] font-bold text-[#0B1220] transition-[transform,background-color] duration-200 hover:bg-[#E9EFFA] active:scale-95 disabled:opacity-60"
+            >
+              {aiLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5" />
+              )}
+              Analisis {asset.ticker}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              handleAskAi(
-                'Analisis kondisi aset ini, posisi portofolio saya, dan hal yang perlu diperhatikan.'
-              )
-            }
-            disabled={aiLoading}
-            className="rounded-xl bg-[#356DFF] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-          >
-            {aiLoading ? 'Menganalisis...' : `Analisis ${asset.ticker}`}
-          </button>
-        </div>
 
-        <div className="mt-4 flex gap-2">
-          <input
-            value={aiPrompt}
-            onChange={(e) => setAiPrompt(e.target.value)}
-            placeholder={`Tanya AI soal ${asset.ticker} (misal: apakah cocok untuk akumulasi beli bertahap?)`}
-            className="flex-1 rounded-xl border border-[#E8EDF3] bg-[#F3F5F9]/60 px-3.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
-          />
-          <button
-            type="button"
-            onClick={() => handleAskAi()}
-            disabled={aiLoading}
-            className="rounded-xl border border-[#E8EDF3] px-4 py-2 text-xs font-semibold hover:bg-[#F3F5F9] dark:border-slate-700 dark:hover:bg-slate-800"
-          >
-            Kirim
-          </button>
-        </div>
-
-        {aiReply && (
-          <div className="mt-4 whitespace-pre-line rounded-2xl bg-[#F3F5F9]/80 p-4 text-xs leading-relaxed text-[#17212B] dark:bg-slate-800/80 dark:text-slate-200">
-            {aiReply}
+          <div className="mt-3 flex gap-2">
+            <input
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder={`Tanya AI soal ${asset.ticker}…`}
+              className="min-w-0 flex-1 rounded-[12px] border border-white/12 bg-white/[0.06] px-3 py-2.5 text-[11.5px] text-white outline-none transition placeholder:text-[#7C93B4] focus:border-[#356DFF] focus:bg-white/[0.1]"
+            />
+            <button
+              type="button"
+              onClick={() => handleAskAi()}
+              disabled={aiLoading}
+              aria-label="Kirim pertanyaan"
+              className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[12px] border border-white/12 bg-white/[0.06] text-white transition hover:bg-white/[0.12] active:scale-90 disabled:opacity-60"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
           </div>
-        )}
+
+          {aiReply && (
+            <div className="rise mt-3 whitespace-pre-line rounded-[14px] border border-white/8 bg-white/[0.05] p-3.5 text-[11.5px] leading-relaxed text-slate-200">
+              {aiReply}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

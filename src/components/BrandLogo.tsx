@@ -2,34 +2,59 @@
 
 import React from 'react';
 
-export function BrandLogo({ darkText = true }: { darkText?: boolean }) {
+/**
+ * Logo resmi RUPORA.
+ *
+ * Dua varian, keduanya diturunkan dari artwork sumber:
+ * - `compact` (/images/rupora-logo-compact.png): mark + wordmark saja, dipakai di
+ *   chrome aplikasi (sidebar, header mobile, chip kecil). Tagline dibuang karena
+ *   di tinggi 20–26px baris itu hanya jadi noda abu-abu yang tidak terbaca.
+ * - `full` (/images/rupora-logo.png): mark + wordmark + tagline, dipakai di
+ *   permukaan besar (splash, panel brand layar auth) tempat tagline masih terbaca.
+ *
+ * Wordmark-nya putih, jadi di atas permukaan terang logo ditaruh di brand chip
+ * gelap (bukan diberi filter) supaya warnanya tetap persis seperti artwork asli.
+ * Di permukaan gelap logo tampil polos tanpa kotak.
+ */
+
+const ARTWORK = {
+  compact: { src: '/images/rupora-logo-compact.png', width: 1258, height: 360 },
+  full: { src: '/images/rupora-logo.png', width: 1258, height: 360 },
+} as const;
+
+export function BrandLogo({
+  surface = 'light',
+  variant = 'compact',
+  height = 22,
+  className = '',
+}: {
+  surface?: 'light' | 'dark';
+  variant?: keyof typeof ARTWORK;
+  /** Tinggi artwork dalam px; lebar mengikuti rasio supaya tidak pernah terdistorsi. */
+  height?: number;
+  className?: string;
+}) {
+  const art = ARTWORK[variant];
+
   return (
-    <div className="flex items-center gap-2.5 select-none">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#172A3A] shadow-sm">
-        <svg viewBox="0 0 36 36" className="h-6 w-6" fill="none">
-          <rect x="6" y="20" width="3.5" height="8" rx="1.5" fill="#356DFF" />
-          <rect x="11.5" y="15" width="3.5" height="13" rx="1.5" fill="#60A5FA" />
-          <rect x="17" y="11" width="3.5" height="17" rx="1.5" fill="#FFFFFF" />
-          <path
-            d="M7 14C12 8 22 7 28 11C31 13 30 19 24 21L29 28H23.5L19.5 22H15"
-            stroke="#356DFF"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-      <div className="flex flex-col">
-        <span
-          className={`${
-            darkText ? 'text-[#17212B] dark:text-white' : 'text-white'
-          } font-display text-lg font-bold tracking-[0.14em] leading-none`}
-        >
-          RUPORA
-        </span>
-        <span className="mt-1 text-[9px] font-medium tracking-[0.18em] text-[#8B95A5] uppercase">
-          Market Pulse
-        </span>
+    <div className={`flex select-none items-center ${className}`}>
+      <div
+        className={
+          surface === 'light'
+            ? 'rounded-[11px] bg-gradient-to-br from-[#16233A] via-[#0D1626] to-[#080E18] px-2 py-[7px] ring-1 ring-inset ring-white/10'
+            : ''
+        }
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={art.src}
+          alt="RUPORA"
+          width={art.width}
+          height={art.height}
+          style={{ height, width: 'auto' }}
+          className="block"
+          draggable={false}
+        />
       </div>
     </div>
   );
